@@ -9,4 +9,5 @@ export const EVENTS = {
   mirror: { options: ['look', 'leave'] },
   bet: { options: ['bet', 'leave'], cost: { bet: 25 } },
   doctor: { options: ['treat', 'leave'], cost: { treat: 45 } },
+  lifebet: { options: ['sell', 'leave'] },
 };

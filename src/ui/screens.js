@@ -2,13 +2,15 @@ import { t } from '../core/i18n.js';
 import { ENEMIES } from '../data/enemies.js';
 import { EVENTS } from '../data/events.js';
 import { RELICS } from '../data/relics.js';
-import { cardCost } from '../data/cards.js';
 import * as R from '../game/run.js';
 import {
-  sfx, isEnabled, isOutputChosen, currentOutputId, listOutputDevices, setOutputDevice, supportsOutputSelection,
+  sfx, isEnabled, currentOutputId, listOutputDevices, setOutputDevice, supportsOutputSelection,
 } from '../audio/sfx.js';
-import { iconImg } from './icons.js';
-import { enemyPreview } from './duelView.js';
+import { iconImg, iconUrl, enemyPortrait } from './icons.js';
+import { glitchLevel } from './duelView.js';
+import * as P from '../core/profile.js';
+import { UNLOCKS, AMMO_KINDS } from '../data/meta.js';
+import { CARDS, STARTER_DECKS, cardCost } from '../data/cards.js';
 import {
   el, html, clear, $, button, cardView, cardDesc, relicIcon, attachTooltip, hideTooltip,
 } from './dom.js';
@@ -41,6 +43,8 @@ export function showTitle(app, stats, soundOn) {
   wrap.append(el('div', 'subtitle', t('subtitle')));
   const col = el('div', 'menu-col');
   col.append(button(t('menu.new'), () => app.startRun()));
+  col.append(button(t('menu.codex'), () => showCodex()));
+  col.append(button(t('menu.market', { n: P.chips() }), () => showMarket(() => showTitle(app, stats, isEnabled()))));
   col.append(button(t('menu.rules'), () => showRules()));
   const soundBtn = button(t('menu.sound', { state: t(soundOn ? 'menu.on' : 'menu.off') }), () => {
     const on = app.toggleSound();
@@ -48,7 +52,6 @@ export function showTitle(app, stats, soundOn) {
   });
   col.append(soundBtn);
   const outputBtn = button(t('menu.output', { name: '…' }), () => showOutputPicker(() => showTitle(app, stats, isEnabled())));
-  if (!isOutputChosen()) outputBtn.classList.add('attention');
   outputLabel().then((name) => { outputBtn.textContent = t('menu.output', { name }); });
   col.append(outputBtn);
   wrap.append(col);
@@ -57,7 +60,6 @@ export function showTitle(app, stats, soundOn) {
 }
 
 async function outputLabel() {
-  if (!isOutputChosen()) return t('menu.output.none');
   const id = currentOutputId();
   if (!id) return t('menu.output.default');
   const devices = await navigator.mediaDevices.enumerateDevices().catch(() => []);
@@ -79,7 +81,7 @@ export async function showOutputPicker(onDone) {
   const opts = el('div', 'event-options');
   p.append(opts);
   const devices = await listOutputDevices().catch(() => []);
-  const current = isOutputChosen() ? currentOutputId() || 'default' : null;
+  const current = currentOutputId() || 'default';
   const entries = [{ deviceId: 'default', label: t('menu.output.default') }];
   devices.filter((d) => d.deviceId !== 'default' && d.deviceId !== 'communications').forEach((d, i) => {
     entries.push({ deviceId: d.deviceId, label: d.label || t('output.unnamed', { n: i + 1 }) });
@@ -105,42 +107,87 @@ export function showRules() {
   m.append(p);
 }
 
-function progressBar(run) {
-  const bar = el('div', 'progress');
-  for (let f = 0; f <= R.BOSS_FLOOR; f++) {
-    const cls = f < run.floor ? 'done' : f === run.floor ? 'now' : f === R.BOSS_FLOOR ? 'boss' : '';
-    bar.append(el('span', cls));
-  }
-  return bar;
+const MAP_W = 640;
+const MAP_H = 470;
+
+function nodePos(node) {
+  return {
+    x: 34 + node.x * (MAP_W - 68),
+    y: MAP_H - 34 - (node.floor * (MAP_H - 68)) / R.BOSS_FLOOR,
+  };
 }
 
-export function showMap(app, nodes) {
+function nodeTooltip(node) {
+  const title = `<b>${t(`node.${node.type}`)}</b>`;
+  if (!node.enemyId) return `${title}${t(`node.${node.type}.desc`)}`;
+  const def = ENEMIES[node.enemyId];
+  const traits = def.traits.map((tr) => t(`trait.${tr}`)).join('<br>');
+  return `${title}${t(`enemy.${node.enemyId}`)} · ♥${def.hp}${traits ? `<br>${traits}` : ''}`;
+}
+
+export function showMap(app, reachable) {
   const run = app.run;
   const s = screen();
-  const p = el('div', 'panel');
+  const p = el('div', 'panel map-panel');
   p.append(el('h2', 'screen-title', t('act.label', { n: run.act + 1, name: t(`act.${run.act}`) })));
-  p.append(progressBar(run));
-  p.append(el('div', 'screen-sub', t('map.title')));
-  const doors = el('div', 'doors');
-  for (const node of nodes) {
-    const d = el('div', `door ${node.type}`);
-    d.append(iconImg(NODE_ICON[node.type], 64));
-    d.append(el('div', 'door-type', t(`node.${node.type}`)));
-    const enemy = node.enemyId ? t(`enemy.${node.enemyId}`) : '';
-    d.append(el('div', 'door-desc', t(`node.${node.type}.desc`, { enemy })));
-    if (node.enemyId) {
-      d.append(enemyPreview(node.enemyId));
-      const traits = ENEMIES[node.enemyId].traits;
-      if (traits.length) attachTooltip(d, () => traits.map((tr) => t(`trait.${tr}`)).join('<br>'));
+  p.append(el('div', 'screen-sub', t('map.hint')));
+  const area = el('div', 'tree-map');
+  area.style.width = `${MAP_W}px`;
+  area.style.height = `${MAP_H}px`;
+  const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  lines.setAttribute('width', MAP_W);
+  lines.setAttribute('height', MAP_H);
+  lines.classList.add('tree-lines');
+  area.append(lines);
+  const reachIds = new Set(reachable.map((n) => n.id));
+  const pathSet = new Set(run.path);
+  const onPath = (u, v) => {
+    const i = run.path.indexOf(u);
+    return i >= 0 && run.path[i + 1] === v;
+  };
+  for (const [from, tos] of Object.entries(run.map.edges)) {
+    const u = R.findNode(run, from);
+    for (const to of tos) {
+      const v = R.findNode(run, to);
+      const a1 = nodePos(u);
+      const a2 = nodePos(v);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', a1.x);
+      line.setAttribute('y1', a1.y);
+      line.setAttribute('x2', a2.x);
+      line.setAttribute('y2', a2.y);
+      let cls = 'edge';
+      if (onPath(from, to)) cls += ' walked';
+      else if (from === run.mapPos && reachIds.has(to)) cls += ' open';
+      line.setAttribute('class', cls);
+      lines.append(line);
     }
-    d.addEventListener('mouseenter', () => sfx.hover());
-    d.addEventListener('click', () => {
-      sfx.select();
-      app.enterNode(node);
-    });
-    doors.append(d);
   }
-  p.append(doors);
+  for (const row of run.map.floors) {
+    for (const node of row) {
+      const pos = nodePos(node);
+      const reach = reachIds.has(node.id);
+      const cls = ['map-node', `node-${node.type}`];
+      if (reach) cls.push('reachable');
+      if (pathSet.has(node.id)) cls.push('visited');
+      if (node.id === run.mapPos) cls.push('current');
+      if (!reach && !pathSet.has(node.id) && node.floor <= run.floor && run.mapPos) cls.push('missed');
+      const d = el('div', cls.join(' '));
+      d.style.left = `${pos.x}px`;
+      d.style.top = `${pos.y}px`;
+      d.append(iconImg(NODE_ICON[node.type], node.type === 'boss' ? 40 : 28));
+      attachTooltip(d, () => nodeTooltip(node));
+      if (reach) {
+        d.addEventListener('mouseenter', () => sfx.hover());
+        d.addEventListener('click', () => {
+          sfx.select();
+          app.enterNode(node);
+        });
+      }
+      area.append(d);
+    }
+  }
+  p.append(area);
   s.append(p);
 }
 
@@ -386,13 +433,14 @@ export function showRest(app, onDone) {
   p.append(el('h2', 'screen-title', t('rest.title')));
   p.append(el('div', 'event-text center', t('rest.text')));
   const opts = el('div', 'event-options');
-  const healBtn = button(t('rest.heal', { n: R.REST_HEAL }), () => {
+  const healBtn = button(t('rest.heal', { n: R.REST_HEAL, s: R.REST_SANITY }), () => {
     R.heal(run, R.REST_HEAL);
+    R.restoreSanity(run, R.REST_SANITY);
     sfx.heal();
     app.renderHud();
     onDone();
   });
-  healBtn.disabled = run.hp >= run.maxHp;
+  healBtn.disabled = run.hp >= run.maxHp && run.sanity >= 100;
   opts.append(healBtn);
   const upBtn = button(t('rest.upgrade'), () => showCardPicker(app, 'upgrade', (done) => done && onDone(), { cancellable: true }));
   upBtn.disabled = !R.upgradableCards(run).length;
@@ -404,6 +452,7 @@ export function showRest(app, onDone) {
 export function showEvent(app, onDone) {
   const run = app.run;
   const id = R.pickEvent(run);
+  P.markSeen('events', id);
   const s = screen();
   const p = el('div', 'panel event');
   p.append(el('h2', 'screen-title', t(`event.${id}.title`)));
@@ -462,12 +511,13 @@ export function showEvent(app, onDone) {
   }
 }
 
-export function showActCleared(app, healed, onDone) {
+export function showActCleared(app, healed, calmed, onDone) {
   const s = screen();
   const p = el('div', 'panel center event');
   p.append(el('div', 'result-big win', t('act.cleared', { name: t(`act.${app.run.act - 1}`) })));
   p.append(el('div', 'event-text', t('act.cleared.text')));
   if (healed) p.append(el('div', '', t('result.healed', { n: healed })));
+  if (calmed) p.append(el('div', '', t('act.cleared.calmed', { n: calmed })));
   p.append(el('div', 'mt'));
   p.append(button(t('reward.continue'), onDone));
   s.append(p);
@@ -478,7 +528,7 @@ function formatTime(ms) {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
-export function showGameOver(app, victory) {
+export function showGameOver(app, victory, chipsGained = 0) {
   const run = app.run;
   const s = screen();
   const p = el('div', 'panel center event');
@@ -489,6 +539,11 @@ export function showGameOver(app, victory) {
   const relics = el('div', 'reward-row');
   for (const id of run.relics) relics.append(relicIcon(id, 28));
   p.append(relics);
+  if (chipsGained) {
+    const chipRow = el('div', 'go-chips');
+    chipRow.append(iconImg('chip', 18), t('gameover.chips', { n: chipsGained }));
+    p.append(chipRow);
+  }
   p.append(button(t('gameover.again'), () => app.toTitle()));
   s.append(p);
 }
@@ -510,6 +565,18 @@ export function renderHud(app, override = {}) {
   hud.append(hpGroup);
   const coins = el('div', 'hud-group', iconImg('coin', 18), el('span', '', String(run.coins)));
   hud.append(coins);
+  const sanity = override.sanity ?? run.sanity;
+  const level = glitchLevel(sanity);
+  const sanityGroup = el('div', `hud-group sanity-group lvl${level}`, el('span', 'hud-label', t('hud.sanity')));
+  const bar = el('div', 'sanity-bar');
+  const fill = el('div', 'sanity-fill');
+  fill.style.width = `${sanity}%`;
+  bar.append(fill);
+  sanityGroup.append(bar);
+  attachTooltip(sanityGroup, () => `<b>${t('hud.sanity')}: ${Math.round(sanity)}</b>`);
+  hud.append(sanityGroup);
+  for (const c of run.deck) P.markSeen('cards', c.id);
+  for (const r of run.relics) P.markSeen('relics', r);
   hud.append(el('div', 'hud-act', t('act.label', { n: run.act + 1, name: t(`act.${run.act}`) })));
   hud.append(el('div', 'hud-spacer'));
   const relics = el('div', 'hud-relics');
@@ -517,4 +584,172 @@ export function renderHud(app, override = {}) {
   hud.append(relics);
   const deckBtn = button(t('hud.deck', { n: run.deck.length }), () => showDeck(app), 'small-btn');
   hud.append(deckBtn);
+}
+
+export function showDeckChoice(onPick) {
+  const decks = P.availableDecks();
+  if (decks.length === 1) {
+    onPick(decks[0]);
+    return;
+  }
+  const m = modal();
+  const p = el('div', 'panel event');
+  p.append(el('h2', 'screen-title', t('deck.choose')));
+  const opts = el('div', 'event-options');
+  for (const id of decks) {
+    const b = button('', () => {
+      closeModal();
+      onPick(id);
+    });
+    b.append(el('div', 'deck-name', t(`deck.${id}`)), el('div', 'deck-desc', t(`deck.${id}.desc`)));
+    opts.append(b);
+  }
+  p.append(opts);
+  m.append(p);
+}
+
+function unlockInfo(id) {
+  const [kind, key] = id.split(':');
+  if (kind === 'card') return { kind, name: t(`card.${key}`), desc: t(`card.${key}.desc`, { v: '' }), icon: key };
+  if (kind === 'relic') return { kind, name: t(`relic.${key}`), desc: t(`relic.${key}.desc`), icon: RELICS[key].icon };
+  return { kind, name: t(`deck.${key}`), desc: t(`deck.${key}.desc`), icon: STARTER_DECKS[key].cards[0] };
+}
+
+export function showMarket(onClose) {
+  const render = () => {
+    const m = modal();
+    const p = el('div', 'panel picker');
+    p.append(el('h2', 'screen-title', t('market.title')));
+    p.append(el('div', 'event-text center', t('market.text')));
+    const chipLine = el('div', 'center market-chips');
+    chipLine.append(iconImg('chip', 20), t('market.chips', { n: P.chips() }));
+    p.append(chipLine);
+    const grid = el('div', 'market-grid');
+    for (const u of UNLOCKS) {
+      const info = unlockInfo(u.id);
+      const owned = P.isUnlocked(u.id);
+      const row = el('div', `market-item ${owned ? 'owned' : ''}`);
+      row.append(iconImg(info.icon, 36));
+      const txt = el('div', 'market-text');
+      txt.append(el('div', 'rname', info.name), el('div', 'market-kind', t(`market.kind.${info.kind}`)), el('div', 'rdesc', info.desc));
+      row.append(txt);
+      const b = button(owned ? t('market.owned') : t('market.buy', { n: u.cost }), () => {
+        if (P.buyUnlock(u.id)) {
+          sfx.coin();
+          render();
+        }
+      }, 'small-btn');
+      b.disabled = owned || P.chips() < u.cost;
+      row.append(b);
+      grid.append(row);
+    }
+    p.append(grid);
+    const c = el('div', 'center mt');
+    c.append(button(t('codex.close'), () => {
+      closeModal();
+      onClose();
+    }));
+    p.append(c);
+    m.append(p);
+  };
+  render();
+}
+
+function lockedTile(iconSrc, extraClass = '') {
+  const size = 40;
+  const tile = el('div', `codex-tile locked ${extraClass}`.trim());
+  const img = document.createElement('img');
+  img.src = iconSrc;
+  img.className = 'px-icon silhouette';
+  img.width = size;
+  img.height = size;
+  tile.append(img, el('div', 'rname', t('codex.unknown')));
+  return tile;
+}
+
+function codexEntries(tab) {
+  if (tab === 'cards') {
+    return Object.keys(CARDS).map((id) => ({
+      seen: P.seen('cards', id),
+      locked: () => lockedTile(iconUrl(id)),
+      open: () => cardView({ id, up: false }, { cls: 'static' }),
+    }));
+  }
+  if (tab === 'relics') {
+    return Object.keys(RELICS).map((id) => ({
+      seen: P.seen('relics', id),
+      locked: () => lockedTile(iconUrl(RELICS[id].icon)),
+      open: () => relicOffer(id),
+    }));
+  }
+  if (tab === 'enemies') {
+    return Object.keys(ENEMIES).map((id) => ({
+      seen: P.seen('enemies', id),
+      locked: () => {
+        const tile = el('div', 'codex-tile locked wide');
+        const img = enemyPortrait(id, ENEMIES[id].look, 40);
+        img.classList.add('silhouette');
+        tile.append(img, el('div', 'rname', t('codex.unknown')));
+        return tile;
+      },
+      open: () => {
+        const def = ENEMIES[id];
+        const tile = el('div', 'codex-tile wide');
+        tile.append(enemyPortrait(id, def.look, 40));
+        const txt = el('div', '');
+        txt.append(el('div', 'rname', t(`enemy.${id}`)));
+        txt.append(el('div', 'rdesc', `♥${def.hp} · ${t(`node.${def.tier === 'normal' ? 'duel' : def.tier}`)} · ${t(`act.${def.act}`)}`));
+        for (const tr of def.traits) txt.append(el('div', 'rdesc', t(`trait.${tr}`)));
+        txt.append(el('div', 'rdesc quote', `«${t(`enemy.${id}.line`)}»`));
+        tile.append(txt);
+        return tile;
+      },
+    }));
+  }
+  if (tab === 'bullets') {
+    return AMMO_KINDS.map((id) => ({
+      seen: P.seen('bullets', id),
+      locked: () => lockedTile(iconUrl(`b_${id}`), 'wide'),
+      open: () => {
+        const tile = el('div', 'codex-tile wide');
+        tile.append(iconImg(`b_${id}`, 40));
+        const txt = el('div', '');
+        txt.append(el('div', 'rname', t(`bullet.${id}`)), el('div', 'rdesc', t(`bullet.${id}.desc`)));
+        tile.append(txt);
+        return tile;
+      },
+    }));
+  }
+  return Object.keys(EVENTS).map((id) => ({
+    seen: P.seen('events', id),
+    locked: () => lockedTile(iconUrl('question'), 'wide event-tile'),
+    open: () => {
+      const tile = el('div', 'codex-tile wide event-tile');
+      const txt = el('div', '');
+      txt.append(el('div', 'rname', t(`event.${id}.title`)), el('div', 'rdesc', t(`event.${id}.text`)));
+      tile.append(txt);
+      return tile;
+    },
+  }));
+}
+
+export function showCodex(tab = 'cards') {
+  const m = modal();
+  const p = el('div', 'panel picker codex');
+  p.append(el('h2', 'screen-title', t('codex.title')));
+  const tabs = el('div', 'codex-tabs');
+  for (const id of ['cards', 'relics', 'enemies', 'bullets', 'events']) {
+    const b = button(t(`codex.${id}`), () => showCodex(id), `small-btn ${id === tab ? 'active' : ''}`);
+    tabs.append(b);
+  }
+  p.append(tabs);
+  const entries = codexEntries(tab);
+  p.append(el('div', 'center screen-sub', t('codex.progress', { a: entries.filter((e) => e.seen).length, b: entries.length })));
+  const grid = el('div', 'picker-grid');
+  for (const e of entries) grid.append(e.seen ? e.open() : e.locked());
+  p.append(grid);
+  const c = el('div', 'center mt');
+  c.append(button(t('codex.close'), closeModal));
+  p.append(c);
+  m.append(p);
 }

@@ -51,8 +51,14 @@ export const ENEMIES = {
   veteran: {
     act: 1, tier: 'elite', hp: 4, bullets: 2, nerve: 3, draw: 3, coins: 60,
     deck: ['aim', 'aim', 'eject', 'peek', 'peek', 'vest', 'heavy'],
-    traits: ['steady'], aggression: 0.3,
+    traits: ['steady'], aggression: 0.3, ammo: { silver: 2, blank: 1 },
     look: { body: 0x4b4b3a, skin: 0xa88068, hat: 'officer', hatColor: 0x30302a, eyes: 0xff3030, scale: 1.15 },
+  },
+  bear: {
+    act: 1, tier: 'elite', hp: 7, bullets: 2, nerve: 0, draw: 0, coins: 70, special: 0.5, ammo: { silver: 1 },
+    deck: [],
+    traits: ['beast'], aggression: 1,
+    look: { body: 0x5a3a20, skin: 0x6a4428, hat: 'ears', hatColor: 0x4a2e18, eyes: 0xffe040, scale: 1.45, bear: true },
   },
   general: {
     act: 1, tier: 'boss', hp: 5, bullets: 3, chambers: 8, nerve: 3, draw: 3, coins: 110,
@@ -64,7 +70,7 @@ export const ENEMIES = {
   ghost: {
     act: 2, tier: 'normal', hp: 3, bullets: 2, nerve: 3, draw: 3, coins: 40,
     deck: ['bluff', 'peek', 'aim', 'swap', 'spin', 'stake'],
-    traits: ['seer'], aggression: 0.34,
+    traits: ['seer'], aggression: 0.34, ammo: { blank: 3, cursed: 1 },
     look: { body: 0x8fa0b0, skin: 0xcfe0f0, hat: 'hood', hatColor: 0x8090a0, eyes: 0x60ffff, scale: 1, ghost: true },
   },
   clockmaker: {
@@ -76,13 +82,13 @@ export const ENEMIES = {
   widow: {
     act: 2, tier: 'normal', hp: 3, bullets: 2, nerve: 3, draw: 3, coins: 45,
     deck: ['load', 'aim', 'aim', 'peek', 'bluff', 'intimidate', 'stake'],
-    traits: [], aggression: 0.3,
+    traits: ['poisoner'], aggression: 0.3, special: 0.6, ammo: { poison: 1 },
     look: { body: 0x141418, skin: 0xe8d0c8, hat: 'veil', hatColor: 0x0a0a0a, eyes: 0xff60c0, scale: 1 },
   },
   executioner: {
     act: 2, tier: 'elite', hp: 5, bullets: 3, nerve: 3, draw: 4, coins: 75,
     deck: ['aim', 'aim', 'heavy', 'heavy', 'peek', 'peek', 'load', 'stake'],
-    traits: ['steady'], aggression: 0.3,
+    traits: ['steady'], aggression: 0.3, ammo: { silver: 1 },
     look: { body: 0x1a1a1a, skin: 0x8a6a58, hat: 'hood', hatColor: 0x101010, eyes: 0xff2020, scale: 1.25 },
   },
   croupier: {

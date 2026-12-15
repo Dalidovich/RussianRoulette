@@ -49,7 +49,6 @@ button {
 button:hover:not(:disabled) { background: #4a2a1c; color: #fff; transform: translate(-1px, -1px); box-shadow: 5px 5px 0 #000; }
 button:active:not(:disabled) { transform: translate(2px, 2px); box-shadow: 2px 2px 0 #000; }
 button:disabled { opacity: 0.4; cursor: not-allowed; }
-button.attention { border-color: var(--gold); animation: blink 0.8s steps(2) infinite; }
 
 .panel {
   background: var(--panel);
@@ -278,3 +277,65 @@ button.attention { border-color: var(--gold); animation: blink 0.8s steps(2) inf
   #cylinder-panel svg { width: 140px; height: 140px; }
   #log { width: 250px; }
 }
+
+.map-panel { padding: 14px 20px; }
+.tree-map { position: relative; margin: 0 auto; background: radial-gradient(#2a1a12, #0e0806); border: 2px solid var(--edge-dim); }
+.tree-lines { position: absolute; inset: 0; pointer-events: none; }
+.tree-lines .edge { stroke: #4a3624; stroke-width: 3; stroke-dasharray: 6 5; }
+.tree-lines .edge.open { stroke: var(--gold); stroke-dasharray: none; stroke-width: 3; }
+.tree-lines .edge.walked { stroke: var(--red); stroke-dasharray: none; stroke-width: 4; }
+.map-node {
+  position: absolute; transform: translate(-50%, -50%);
+  background: #1a100c; border: 3px solid var(--edge-dim); padding: 4px; box-shadow: 3px 3px 0 #000;
+  display: flex; align-items: center; justify-content: center; opacity: 0.75;
+}
+.map-node.reachable { opacity: 1; border-color: var(--gold); cursor: pointer; animation: nodePulse 1s ease-in-out infinite; }
+.map-node.reachable:hover { background: #4a2a1c; transform: translate(-50%, -50%) scale(1.2); animation: none; }
+.map-node.visited { opacity: 1; border-color: var(--red); background: #3a0e0a; }
+.map-node.current { box-shadow: 0 0 0 3px var(--red), 3px 3px 0 #000; }
+.map-node.missed { opacity: 0.3; filter: grayscale(1); }
+.map-node.node-boss { border-color: #ff3030; }
+.map-node.node-elite { border-color: #c45a2a; }
+@keyframes nodePulse { 50% { transform: translate(-50%, -50%) scale(1.12); } }
+
+.sanity-group { gap: 6px; }
+.sanity-bar { width: 90px; height: 10px; background: #1a1014; border: 2px solid #000; box-shadow: 0 0 0 1px var(--edge-dim); }
+.sanity-fill { height: 100%; background: #8a6ad0; transition: width 0.5s; }
+.sanity-group.lvl1 .sanity-fill { background: #a060c0; }
+.sanity-group.lvl2 .sanity-fill { background: #c04a9a; animation: blink 1.2s steps(2) infinite; }
+.sanity-group.lvl3 .sanity-fill { background: #e03060; animation: blink 0.5s steps(2) infinite; }
+.sanity-group.lvl3 .hud-label { color: #e03060; }
+
+#cylinder-panel.glitchy svg { animation: glitchShake 0.12s steps(2) infinite; filter: hue-rotate(90deg) saturate(2); }
+.glitch-text { animation: glitchShake 0.1s steps(2) infinite; color: #ff60c0 !important; text-shadow: 2px 0 #00ffff, -2px 0 #ff0040; }
+@keyframes glitchShake { 0% { transform: translate(2px, -1px); } 50% { transform: translate(-2px, 1px); } 100% { transform: translate(1px, 2px); } }
+
+.status.poison { border-color: #7ad04a; color: #9ae06a; }
+.status.unsteady { border-color: #e03060; color: #ff7090; }
+.undo-btn { margin-top: 6px; border-color: var(--gold); }
+
+.codex-tabs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
+.codex-tabs .active { background: #5a2a1a; border-color: var(--gold); }
+.codex-tile {
+  width: 132px; min-height: 120px; padding: 10px; border: 3px solid var(--edge-dim); background: #0008;
+  display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center;
+}
+.codex-tile.wide { width: 300px; flex-direction: row; align-items: flex-start; text-align: left; min-height: 0; }
+.codex-tile.event-tile { width: 420px; }
+.codex-tile.locked { border-style: dashed; }
+.codex-tile.locked.wide { align-items: center; }
+.codex-tile .rname { color: var(--gold); text-transform: uppercase; font-size: 13px; }
+.codex-tile .rdesc { font-size: 12px; color: #d8c8a8; margin-top: 3px; }
+.codex-tile .quote { font-style: italic; color: var(--muted); }
+.silhouette { filter: brightness(0) drop-shadow(0 0 1px #5a3f26); }
+
+.market-chips, .go-chips { display: flex; gap: 6px; align-items: center; justify-content: center; color: var(--gold); margin: 6px 0 12px; }
+.market-grid { display: flex; flex-direction: column; gap: 8px; }
+.market-item { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border: 3px solid var(--edge-dim); background: #0008; }
+.market-item.owned { opacity: 0.5; }
+.market-text { flex: 1; }
+.market-text .rname { color: var(--gold); text-transform: uppercase; font-size: 13px; }
+.market-text .rdesc { font-size: 12px; color: #d8c8a8; }
+.market-kind { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+.deck-name { font-size: 16px; color: var(--gold); }
+.deck-desc { font-size: 12px; text-transform: none; letter-spacing: 0; margin-top: 4px; }

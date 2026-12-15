@@ -8,14 +8,18 @@ export class Cylinder {
     this.reset(0);
   }
 
-  reset(bullets) {
+  reset(bullets, rollKind = () => 'normal') {
     this.chambers = Array.from({ length: this.size }, () => ({
       live: false,
+      kind: 'normal',
       fired: false,
       known: { player: false, enemy: false },
     }));
     const slots = shuffle([...Array(this.size).keys()]).slice(0, Math.min(bullets, this.size));
-    for (const i of slots) this.chambers[i].live = true;
+    for (const i of slots) {
+      this.chambers[i].live = true;
+      this.chambers[i].kind = rollKind();
+    }
     this.pos = randInt(this.size);
   }
 
@@ -44,6 +48,11 @@ export class Cylinder {
     if (c.fired) return 'fired';
     if (c.known[side]) return c.live ? 'live' : 'empty';
     return 'unknown';
+  }
+
+  kindFor(side, i = this.pos) {
+    const c = this.chambers[i];
+    return !c.fired && c.live && c.known[side] ? c.kind : null;
   }
 
   probFor(side, i = this.pos) {

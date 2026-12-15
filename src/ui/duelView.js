@@ -1,5 +1,8 @@
 import { t } from '../core/i18n.js';
-import { Duel } from '../game/duel.js';
+import { Duel, LOW_SANITY } from '../game/duel.js';
+import { duelOptions } from '../game/run.js';
+import { markSeen } from '../core/profile.js';
+import { pick } from '../core/rng.js';
 import { chooseAction } from '../game/ai.js';
 import { ENEMIES } from '../data/enemies.js';
 import { sfx, setTension, stopTension } from '../audio/sfx.js';
@@ -10,6 +13,19 @@ import {
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const RING_R = 62;
 const CH_R = 16;
+const KIND_COLORS = { normal: '#d4a32c', silver: '#eef4ff', blank: '#8a8a96', poison: '#7ad04a', cursed: '#b060e0' };
+const GLITCH_CHARS = '#%&@$!?¤§░▒▓█';
+
+function garble(text, amount) {
+  return [...text].map((ch) => (ch !== ' ' && Math.random() < amount ? GLITCH_CHARS[Math.floor(Math.random() * GLITCH_CHARS.length)] : ch)).join('');
+}
+
+export function glitchLevel(sanity) {
+  if (sanity >= 70) return 0;
+  if (sanity >= 45) return 1;
+  if (sanity >= LOW_SANITY) return 2;
+  return 3;
+}
 
 function svg(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);
@@ -34,8 +50,9 @@ export class DuelView {
   async run(enemyId, tier) {
     const run = this.app.run;
     this.tier = tier;
-    this.duel = new Duel({ hp: run.hp, maxHp: run.maxHp, deck: run.deck, relics: run.relics, enemyId });
+    this.duel = new Duel(duelOptions(run, enemyId));
     const duel = this.duel;
+    markSeen('enemies', enemyId);
     this.def = ENEMIES[enemyId];
     this.hasAbacus = run.relics.includes('abacus');
     clear($('log'));
@@ -53,6 +70,7 @@ export class DuelView {
     await this.say(t(`enemy.${enemyId}.line`), 2200);
 
     duel.start();
+    this.startGlitches();
     await this.play(duel.drain());
     while (!duel.over) {
       if (duel.turn === 'player') await this.playerTurn();
@@ -60,10 +78,84 @@ export class DuelView {
     }
     clear($('hand'));
     clear($('pull-wrap'));
+    this.stopGlitches();
     stopTension();
     this.stage.setTension(0);
     await wait(900);
     return duel;
+  }
+
+  startGlitches() {
+    this.stopGlitches();
+    const tick = () => {
+      const level = glitchLevel(this.duel.sanity);
+      this.stage.glitchBase = [0, 0.03, 0.08, 0.16][level];
+      if (level > 0 && !this.duel.over) this.glitchOnce(level);
+      const delay = level === 0 ? 2500 : [0, 5200, 3200, 1800][level] * (0.5 + Math.random());
+      this.glitchTimer = setTimeout(tick, delay);
+    };
+    this.glitchTimer = setTimeout(tick, 2500);
+  }
+
+  stopGlitches() {
+    clearTimeout(this.glitchTimer);
+    this.glitchTimer = null;
+    this.stage.glitchBase = 0;
+    $('cylinder-panel').classList.remove('glitchy');
+  }
+
+  glitchOnce(level) {
+    const roll = Math.random();
+    this.stage.glitchSpike = 0.25 + level * 0.2;
+    if (roll < 0.45) this.glitchRing(level);
+    else if (roll < 0.7) this.glitchHand();
+    else if (roll < 0.85 && level >= 2) this.glitchLog();
+    else this.glitchRing(0);
+  }
+
+  glitchRing(level) {
+    const panel = $('cylinder-panel');
+    const snap = this.lastSnap;
+    panel.classList.add('glitchy');
+    if (level > 0 && snap) {
+      const fake = structuredClone(snap.cyl);
+      const victims = fake.chambers.map((k, i) => (k === 'fired' ? -1 : i)).filter((i) => i >= 0);
+      const count = Math.min(victims.length, level);
+      for (let n = 0; n < count; n++) {
+        const i = pick(victims);
+        fake.chambers[i] = pick(['unknown', 'empty', 'live']);
+        fake.kinds[i] = fake.chambers[i] === 'live' ? pick(Object.keys(KIND_COLORS)) : null;
+      }
+      if (this.hasAbacus) fake.p = Math.random();
+      this.renderRing(fake);
+    }
+    setTimeout(() => {
+      panel.classList.remove('glitchy');
+      if (this.lastSnap) this.renderRing(this.lastSnap.cyl);
+    }, 180 + Math.random() * 320);
+  }
+
+  glitchHand() {
+    const names = [...document.querySelectorAll('#hand .card-name')];
+    if (!names.length) {
+      this.glitchRing(0);
+      return;
+    }
+    const node = pick(names);
+    const original = node.textContent;
+    node.textContent = garble(original, 0.6);
+    node.classList.add('glitch-text');
+    setTimeout(() => {
+      node.textContent = original;
+      node.classList.remove('glitch-text');
+    }, 350);
+  }
+
+  glitchLog() {
+    const box = $('log');
+    const line = el('div', 'log-line bad glitch-text', garble(t(`log.glitch.${1 + Math.floor(Math.random() * 5)}`), 0.15));
+    box.append(line);
+    setTimeout(() => line.remove(), 900);
   }
 
   async say(text, ms) {
@@ -139,6 +231,7 @@ export class DuelView {
   renderRing(cyl) {
     if (cyl.size !== this.ringSize) this.buildRing(cyl.size);
     cyl.chambers.forEach((k, i) => {
+      const kind = cyl.kinds ? cyl.kinds[i] : null;
       const n = this.chamberNodes[i];
       const isCur = i === cyl.pos;
       const styles = {
@@ -150,11 +243,11 @@ export class DuelView {
       n.outer.setAttribute('fill', styles[0]);
       n.outer.setAttribute('stroke', isCur ? '#ffffff' : styles[1]);
       n.outer.setAttribute('stroke-width', isCur ? 4 : 3);
-      n.inner.setAttribute('fill', styles[2]);
+      n.inner.setAttribute('fill', k === 'live' && kind ? KIND_COLORS[kind] : styles[2]);
       n.inner.setAttribute('visibility', k === 'fired' ? 'hidden' : 'visible');
       n.x1.setAttribute('visibility', k === 'fired' ? 'visible' : 'hidden');
       n.x2.setAttribute('visibility', k === 'fired' ? 'visible' : 'hidden');
-      n.title.textContent = t(`chamber.${k}`) + (isCur ? ` · ${t('chamber.current')}` : '');
+      n.title.textContent = (k === 'live' && kind ? t(`bullet.${kind}`) : t(`chamber.${k}`)) + (isCur ? ` · ${t('chamber.current')}` : '');
     });
     this.centerText.textContent = String(cyl.live);
     this.cylInfo.textContent = t('hud.bullets', { live: cyl.live, size: cyl.chambers.filter((k) => k !== 'fired').length });
@@ -185,6 +278,7 @@ export class DuelView {
     if (a.vest) row.append(el('span', 'status vest', t('hud.vest')));
     if (a.bluff) row.append(el('span', 'status bluff', t('hud.bluff')));
     if (a.malus) row.append(el('span', 'status shaken', t('hud.shaken')));
+    if (a.poison) row.append(el('span', 'status poison', `${t('hud.poison')} ${a.poison}`));
     return row;
   }
 
@@ -194,17 +288,21 @@ export class DuelView {
     const row = el('div', 'nerve-row', el('span', 'nerve-label', t('hud.nerve')));
     row.append(nervePips(snap.turn === 'player' ? snap.player.nerve : 0, snap.player.nerveMax, 22));
     panel.append(row);
-    panel.append(this.statusRow(snap.player, snap.turn === 'player'));
+    const status = this.statusRow(snap.player, snap.turn === 'player');
+    if (snap.sanity < LOW_SANITY) status.append(el('span', 'status unsteady', t('hud.unsteady')));
+    panel.append(status);
+    if (snap.canUndo && !this.busy) panel.append(button(t('hud.undo'), () => this.onUndo(), 'small-btn undo-btn'));
     panel.append(el('div', 'piles',
       el('span', '', t('hud.drawPile', { n: snap.player.draw })),
       el('span', '', t('hud.discardPile', { n: snap.player.discard }))));
   }
 
   applySnap(snap) {
+    this.lastSnap = snap;
     this.renderRing(snap.cyl);
     this.renderEnemyPanel(snap);
     this.renderPlayerPanel(snap);
-    this.app.renderHud({ hp: snap.player.hp, maxHp: snap.player.maxHp });
+    this.app.renderHud({ hp: snap.player.hp, maxHp: snap.player.maxHp, sanity: snap.sanity });
     this.stage.setPot(snap.pot);
   }
 
@@ -253,8 +351,22 @@ export class DuelView {
     if (this.duel.turn === 'player' && !this.duel.over) {
       this.renderHand();
       this.renderPull();
+      this.renderPlayerPanel(this.duel.snapshot());
       this.updateTensionHint();
     }
+  }
+
+  async onUndo() {
+    if (this.busy || !this.duel.canUndo()) return;
+    this.busy = true;
+    hideTooltip();
+    this.duel.undo();
+    await this.play(this.duel.drain());
+    this.busy = false;
+    this.renderHand();
+    this.renderPull();
+    this.renderPlayerPanel(this.duel.snapshot());
+    this.updateTensionHint();
   }
 
   updateTensionHint() {
@@ -357,6 +469,7 @@ export class DuelView {
           break;
         case 'draw':
           if (e.side === 'player' && drawn++ < 6) setTimeout(() => sfx.draw(), drawn * 60);
+          if (e.side === 'player' && e.card.id === 'shiver') markSeen('cards', 'shiver');
           break;
         case 'reshuffle':
           if (e.side === 'player') this.log(t('log.reshuffle'), 'info');
@@ -369,8 +482,12 @@ export class DuelView {
         case 'peek':
           if (who === 'player') {
             sfx.ratchet();
-            this.log(t('log.peek.player', { result: t(e.live ? 'log.peek.live' : 'log.peek.empty') }), e.live ? 'bad' : 'good');
-            if (e.live) sfx.heartbeat();
+            const result = !e.live ? t('log.peek.empty') : e.kind && e.kind !== 'normal' ? t('log.peek.kind', { kind: t(`bullet.short.${e.kind}`) }) : t('log.peek.live');
+            this.log(t('log.peek.player', { result }), e.live ? 'bad' : 'good');
+            if (e.live) {
+              sfx.heartbeat();
+              markSeen('bullets', e.kind);
+            }
           } else {
             this.log(t('log.peek.enemy', vars));
           }
@@ -459,6 +576,41 @@ export class DuelView {
         case 'shaken':
           if (e.side === 'player') this.log(t('log.shaken', { amount: e.amount }), 'bad');
           break;
+        case 'unload':
+          sfx.ratchet();
+          this.log(t('log.unload'), 'info');
+          await wait(400);
+          break;
+        case 'smoked':
+          if (who === 'player') this.log(t('log.smoked'), 'bad');
+          break;
+        case 'undo':
+          sfx.spin(0.4);
+          this.stage.glitchSpike = 0.5;
+          this.pulseRelic('watch');
+          this.log(t('log.undo'), 'info');
+          this.rotateRing(e.snap.cyl.pos, 0);
+          break;
+        case 'unsteady':
+          this.log(t('log.unsteady'), 'bad');
+          this.stage.glitchSpike = 0.7;
+          break;
+        case 'poisonTick':
+          sfx.misfire();
+          this.log(t(`log.poisonTick.${who}`, { ...vars, dmg: e.dmg }), who === 'player' ? 'bad' : 'good');
+          this.applySnap(e.snap);
+          if (who === 'player') {
+            this.stage.redPulse = 0.6;
+            this.stage.shakeAmt = 0.08;
+            this.stage.setBaseRed(e.hp <= 1 ? 0.18 : 0);
+            if (e.hp <= 0) await this.stage.playerHit(true, false);
+          } else if (e.hp <= 0) {
+            await this.stage.enemyHit(true);
+          } else {
+            this.stage.enemyFlinch();
+          }
+          await wait(600);
+          break;
         case 'trigger':
           i = await this.pullSequence(events, i);
           continue;
@@ -517,6 +669,15 @@ export class DuelView {
     stopTension();
     this.stage.setTension(0);
 
+    for (const pe of pre) {
+      if (pe.type === 'reflect') this.log(t(`log.reflect.${pe.reason}`), pe.shooter === 'player' ? 'bad' : 'good');
+      if (pe.type === 'reflect' && pe.reason === 'mirror') this.pulseRelic('mirror');
+      if (pe.type === 'relicFired') {
+        this.pulseRelic(pe.relic);
+        this.log(t('log.relicFired', { relic: t(`relic.${pe.relic}`) }), 'info');
+      }
+    }
+
     if (outcome.type === 'click') {
       sfx.click();
       if (e.target === 'enemy') this.stage.enemyFlinch();
@@ -526,14 +687,27 @@ export class DuelView {
     } else if (outcome.type === 'misfire') {
       sfx.misfire();
       this.stage.shakeAmt = 0.03;
+      for (const pe of pre) if (pe.type === 'vestBlock') this.log(t('log.vestBlock', { blocked: pe.blocked }), 'good');
       this.log(t(`log.misfire.${outcome.reason}`), 'good');
       this.pulseRelic(outcome.reason);
       this.applySnap(outcome.snap);
       await wait(700);
     } else if (outcome.type === 'shot') {
-      for (const pe of pre) {
-        if (pe.type === 'reflect') this.log(t(`log.reflect.${pe.reason}`), pe.shooter === 'player' ? 'bad' : 'good');
-        if (pe.type === 'reflect' && pe.reason === 'mirror') this.pulseRelic('mirror');
+      const kind = outcome.kind || 'normal';
+      markSeen('bullets', kind);
+      if (kind === 'blank') {
+        sfx.shot();
+        this.stage.muzzleFlash();
+        this.stage.recoil();
+        this.stage.white = 0.8;
+        this.stage.shakeAmt = 0.1;
+        this.log(t(`log.shot.blank.${outcome.target === 'player' ? 'player' : 'enemy'}`, { enemy: this.enemyName }), outcome.target === 'player' ? 'bad' : 'good');
+        if (outcome.target === 'enemy') this.stage.enemyFlinch();
+        this.applySnap(outcome.snap);
+        await wait(900);
+        const nb = events[j + 1];
+        if (!(nb && nb.type === 'trigger')) await this.stage.returnGun();
+        return j;
       }
       sfx.shot();
       this.stage.muzzleFlash();
@@ -541,7 +715,11 @@ export class DuelView {
       if (!selfHit) this.stage.recoil();
       for (const pe of pre) if (pe.type === 'vestBlock') this.log(t('log.vestBlock', { blocked: pe.blocked }), pe.side === 'player' ? 'good' : 'bad');
       const dead = outcome.hp <= 0;
-      if (outcome.dmg <= 0) this.log(t('log.shot.zero'), 'info');
+      const side = outcome.target === 'player' ? 'player' : 'enemy';
+      if (kind === 'silver' && outcome.dmg > 0) this.log(t('log.shot.silver'), 'info');
+      if (kind === 'cursed') this.log(t(`log.shot.cursed.${side}`, { enemy: this.enemyName }), side === 'player' ? 'bad' : 'good');
+      if (kind === 'poison' && outcome.poisoned > 0) this.log(t(`log.shot.poison.${side}`, { enemy: this.enemyName, n: outcome.poisoned }), side === 'player' ? 'bad' : 'good');
+      else if (outcome.dmg <= 0) this.log(t('log.shot.zero'), 'info');
       else if (outcome.target === 'player') this.log(t('log.shot.player', { dmg: outcome.dmg }), 'bad');
       else this.log(t('log.shot.enemy', { enemy: this.enemyName, dmg: outcome.dmg }), 'good');
       this.applySnap(outcome.snap);
@@ -571,12 +749,4 @@ export class DuelView {
     if (!nextIsTrigger && !playerDied) await this.stage.returnGun();
     return j;
   }
-}
-
-export function enemyPreview(enemyId) {
-  const def = ENEMIES[enemyId];
-  const node = el('div', 'door-hp');
-  node.append(hearts(def.hp, def.hp, 12));
-  node.append(el('div', '', '●'.repeat(def.bullets) + '○'.repeat((def.chambers || 6) - def.bullets)));
-  return node;
 }

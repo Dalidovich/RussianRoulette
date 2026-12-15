@@ -39,6 +39,8 @@ export class Stage {
     this.baseFov = 62;
     this.tremble = 0;
     this.jitter = new THREE.Vector3();
+    this.glitchBase = 0;
+    this.glitchSpike = 0;
     this.shakeAmt = 0;
 
     this.scene.add(new THREE.HemisphereLight(0x6a5a7a, 0x201410, 1.3));
@@ -176,6 +178,8 @@ export class Stage {
     u.uWhite.value = this.white;
     u.uDark.value = this.dark;
     u.uTime.value = this.time;
+    this.glitchSpike *= Math.pow(0.01, dt);
+    u.uGlitch.value = Math.min(1, this.glitchBase + this.glitchSpike);
     this.pixel.render(this.scene, this.camera);
   }
 

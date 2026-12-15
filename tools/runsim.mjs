@@ -1,15 +1,14 @@
 import { Duel } from '../src/game/duel.js';
 import { runAiTurn } from '../src/game/ai.js';
-import { CARDS } from '../src/data/cards.js';
 import { EVENTS } from '../src/data/events.js';
 import * as R from '../src/game/run.js';
 
 const N = Number(process.argv[2] || 2000);
-const PRIORITY = ['aim', 'eject', 'peek', 'vest', 'bluff', 'count', 'load', 'heavy', 'bandage', 'swap', 'skip', 'intimidate', 'sweat', 'spin', 'stake', 'pass', 'double', 'lastchance'];
+const PRIORITY = ['aim', 'eject', 'peek', 'vest', 'bluff', 'count', 'load', 'heavy', 'bandage', 'swap', 'skip', 'intimidate', 'sweat', 'spin', 'stake', 'pass', 'double', 'lastchance', 'reload', 'tally', 'smoke'];
 const rank = (id) => { const i = PRIORITY.indexOf(id); return i < 0 ? 99 : i; };
 
 function fight(run, node) {
-  const d = new Duel({ hp: run.hp, maxHp: run.maxHp, deck: run.deck, relics: run.relics, enemyId: node.enemyId });
+  const d = new Duel(R.duelOptions(run, node.enemyId));
   d.start();
   let g = 0;
   while (!d.over && g++ < 500) {
@@ -23,7 +22,7 @@ function fight(run, node) {
   const best = res.cards.sort((a, b) => rank(a.id) - rank(b.id))[0];
   if (run.deck.length < 16 && rank(best.id) < 9) run.deck.push(best);
   if (node.type === 'elite') { const r = R.randomRelic(run); if (r) R.addRelic(run, r); }
-  if (node.type === 'boss') { const r = R.relicChoices(run)[0]; if (r) R.addRelic(run, r); }
+  if (node.type === 'boss') { const r = botRelic(R.relicChoices(run)); if (r) R.addRelic(run, r); }
   return true;
 }
 
@@ -40,29 +39,40 @@ function chooseNode(run, nodes) {
     if (n.type === 'boss') return 100;
     return run.hp >= 3 ? 5 : 3;
   };
-  return nodes.slice().sort((a, b) => score(b) - score(a))[0];
+  const look = (n, depth) => {
+    if (depth === 0 || !run.map.edges[n.id] || !run.map.edges[n.id].length) return score(n);
+    return score(n) + 0.8 * Math.max(...run.map.edges[n.id].map((id) => look(R.findNode(run, id), depth - 1)));
+  };
+  return nodes.slice().sort((a, b) => look(b, 2) - look(a, 2))[0];
+}
+
+const BOT_SKIP_RELICS = ['cat', 'watch'];
+function botRelic(ids) {
+  return ids.find((id) => !BOT_SKIP_RELICS.includes(id));
 }
 
 function simRun() {
-  const run = R.newRun();
+  const run = R.newRun({ locked: { cards: (process.env.LOCKC || '').split(',').filter(Boolean), relics: (process.env.LOCKR || '').split(',').filter(Boolean) } });
   let duels = 0;
   while (true) {
     const node = chooseNode(run, R.genChoices(run));
     R.enterNode(run, node);
+    visits[node.type] = (visits[node.type] || 0) + 1;
     if (node.enemyId) {
       duels++;
       if (!fight(run, node)) return { win: false, act: run.act, floor: run.floor, duels };
       if (node.type === 'boss') {
         const r = R.completeBoss(run);
-        if (r.victory) return { win: true, act: 3, duels };
+        if (r.victory) return { win: true, act: 3, duels, sanity: run.sanity };
+        sanityAtBoss[run.act - 1].push(run.sanity - r.calmed);
         continue;
       }
     } else if (node.type === 'rest') {
-      if (run.hp <= run.maxHp - 2) R.heal(run, R.REST_HEAL);
+      if (run.hp <= run.maxHp - 2 || run.sanity < 40) { R.heal(run, R.REST_HEAL); R.restoreSanity(run, R.REST_SANITY); }
       else { const c = bestUpgrade(run); if (c) c.up = true; }
     } else if (node.type === 'shop') {
       const s = R.shopStock(run);
-      for (const r of s.relics) if (run.coins >= r.price) { run.coins -= r.price; R.addRelic(run, r.id); }
+      for (const r of s.relics) if (run.coins >= r.price && !BOT_SKIP_RELICS.includes(r.id)) { run.coins -= r.price; R.addRelic(run, r.id); }
       if (run.hp < run.maxHp && run.coins >= s.healPrice) { run.coins -= s.healPrice; R.heal(run, 1); }
       for (const c of s.cards.sort((a, b) => rank(a.card.id) - rank(b.card.id))) {
         if (run.coins >= c.price && rank(c.card.id) < 6) { run.coins -= c.price; run.deck.push(c.card); }
@@ -70,7 +80,7 @@ function simRun() {
     } else if (node.type === 'event') {
       const id = R.pickEvent(run);
       const opt = EVENTS[id].options[0];
-      const risky = (id === 'stranger' || id === 'flask' || id === 'mirror') && run.hp <= 2;
+      const risky = ((id === 'stranger' || id === 'flask' || id === 'mirror') && run.hp <= 2) || (id === 'lifebet' && run.maxHp <= 5);
       if (!risky && R.eventOptionAvailable(run, id, opt)) {
         const out = R.resolveEvent(run, id, opt);
         if (out.dead) return { win: false, act: run.act, floor: run.floor, duels };
@@ -83,14 +93,20 @@ function simRun() {
   }
 }
 
+const visits = {};
+const winSanity = [];
+const sanityAtBoss = [[], [], []];
 const deaths = {};
 let wins = 0;
 let duelsTotal = 0;
 for (let i = 0; i < N; i++) {
   const r = simRun();
   duelsTotal += r.duels;
-  if (r.win) wins++;
+  if (r.win) { wins++; winSanity.push(r.sanity); }
   else { const k = `act${r.act + 1}-f${r.floor}`; deaths[k] = (deaths[k] || 0) + 1; }
 }
 console.log(`win ${(wins / N * 100).toFixed(1)}%  avg duels ${(duelsTotal / N).toFixed(1)}`);
+console.log('final sanity of winners:', (winSanity.reduce((a, b) => a + b, 0) / Math.max(1, winSanity.length)).toFixed(0), 'below 20:', winSanity.filter((x) => x < 20).length);
+console.log('visits/run:', Object.entries(visits).map(([k, v]) => `${k} ${(v / N).toFixed(2)}`).join(', '));
+console.log('sanity after boss per act:', sanityAtBoss.map((a) => (a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(0)).join(' / '));
 console.log(Object.entries(deaths).sort().map(([k, v]) => `${k}:${(v / N * 100).toFixed(1)}%`).join('  '));

@@ -45,7 +45,10 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
     const r = first('aim', 'eject');
     if (r) return r;
     if (escapable) {
-      const e = first('swap', ...(nextSafer ? ['skip'] : []), 'spin');
+      const e = first('swap', ...(nextSafer ? ['skip'] : []), 'spin', 'reload');
+      if (e) return e;
+    } else {
+      const e = first('reload');
       if (e) return e;
     }
     return first('pass') || { type: 'pull' };
@@ -59,6 +62,10 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
     return first('stake') || spare('vest') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
   }
 
+  const tally = find('tally');
+  if (tally && duel.knownEmpties(side) + (tally.c.up ? 1 : 0) >= 1 && a.hand.length > 1) return play(tally);
+  const smoke = find('smoke');
+  if (smoke && a.hand.length <= 3) return play(smoke);
   if (find('peek')) return play(find('peek'));
   if (find('count') && cyl.unknownIndices(side).length > 1) return play(find('count'));
 

@@ -1,6 +1,7 @@
 const PALETTE = {
   k: '#14100e', w: '#efe6d2', r: '#c42a2a', g: '#d4a32c', y: '#f2d45c', s: '#8a919c',
   b: '#7a4a24', G: '#3e8a4a', B: '#4a7ac4', p: '#e0b090',
+  P: '#9a4ac4', L: '#7ad04a', W: '#d8e8ff', o: '#e07a2a', n: '#3a2414', d: '#5a5a66',
 };
 
 const ICONS = {
@@ -41,6 +42,22 @@ const ICONS = {
   sleeve: ['kkkk....', 'kwwwk...', 'kwrwk...', 'kwwwk...', 'kkkkkBBB', '....BBBB', '....BBBB', '.....BBB'],
   silver: ['...ww...', '..wwww..', '..wwww..', '..ssss..', '..ssss..', '..ssss..', '..ssss..', '..kkkk..'],
 
+  reload: ['gg.g..g.', '.g..g..g', '........', '..ssss..', '.s.kk.s.', 's.k..k.s', '.s.kk.s.', '..ssss..'],
+  tally: ['G.G.G.G.', 'G.G.G.G.', 'G.G.G.G.', 'GGGGGGGG', 'G.G.G.G.', '........', '.BBBBBB.', '..BBBB..'],
+  smoke: ['..d..d..', '.d..d...', '..d..d..', '........', '........', 'wwwwwwro', 'wwwwwwro', '........'],
+  shiver: ['........', 'p..p..p.', '.p..p..p', 'pppppppp', 'pppppppp', '.pppppp.', '........', '........'],
+  watch: ['...gg...', '..gwwg..', '.gwkwwg.', 'gwwkwwwg', 'gwwkkkwg', 'gwwwwwwg', '.gwwwwg.', '..gggg..'],
+  photo: ['bbbbbbbb', 'bwwwwwwb', 'bwpwwpwb', 'bwpwwpwb', 'bwBBwBBw', 'bwBBwBBb', 'bwwwwwwb', 'bbbbbbbb'],
+  cat: ['k.....k.', 'kk...kk.', 'kkkkkkk.', 'kykkkyk.', 'kkkkkkk.', '.kkkkk..', '..kkk..k', '..kkkkk.'],
+  scar: ['pppppppp', 'pprppppp', 'ppprpppp', 'pppprrpp', 'pppppprp', 'pppppppr', 'pppppppp', 'pppppppp'],
+  string: ['b.......', '.b......', '..b.....', '...rrrr.', '...rwwr.', '...rwwr.', '...rrrr.', '........'],
+  b_normal: ['...gg...', '..gggg..', '..gggg..', '..bbbb..', '..bbbb..', '..bbbb..', '..bbbb..', '..kkkk..'],
+  b_silver: ['...WW...', '..WWWW..', '..WWWW..', '..ssss..', '..ssss..', '..ssss..', '..ssss..', '..kkkk..'],
+  b_blank: ['........', '........', '..wwww..', '..dddd..', '..dddd..', '..dddd..', '..dddd..', '..kkkk..'],
+  b_poison: ['...LL...', '..LLLL..', '..LLLL..', '..GGGG..', '..GGGG..', '..GGGG..', '..GGGG..', '..kkkk..'],
+  b_cursed: ['...PP...', '..PPPP..', '..PkkP..', '..PPPP..', '..nnnn..', '..nnnn..', '..nnnn..', '..kkkk..'],
+  chip: ['..rrrr..', '.rwrrwr.', 'rrrwwrrr', 'rwwrrwwr', 'rwwrrwwr', 'rrrwwrrr', '.rwrrwr.', '..rrrr..'],
+  book: ['.nnnnnn.', 'nbbbbbbn', 'nbggggbn', 'nbgrrgbn', 'nbggggbn', 'nbbbbbbn', 'nbbbbbbn', '.nnnnnnw'],
   crown: ['........', 'g..g..g.', 'gg.gg.gg', 'gggggggg', 'gyggrggg', 'gggggggg', '........', '........'],
   question: ['..wwww..', '.ww..ww.', '.....ww.', '....ww..', '...ww...', '...ww...', '........', '...ww...'],
   glass: ['.wwwwww.', '.wyyyyw.', '..wyyw..', '...ww...', '...ww...', '...ww...', '..wwww..', '........'],
@@ -73,6 +90,44 @@ export function iconUrl(name) {
   const url = c.toDataURL();
   cache.set(name, url);
   return url;
+}
+
+const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
+
+export function enemyPortraitUrl(id, look) {
+  const key = `enemy:${id}`;
+  if (cache.has(key)) return cache.get(key);
+  const c = document.createElement('canvas');
+  c.width = 8;
+  c.height = 8;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = hex(look.skin);
+  ctx.fillRect(1, 2, 6, 5);
+  ctx.fillStyle = hex(look.hat === 'none' ? look.skin : look.hatColor);
+  if (look.hat === 'ears') {
+    ctx.fillRect(1, 1, 2, 2);
+    ctx.fillRect(5, 1, 2, 2);
+  } else if (look.hat !== 'none') {
+    ctx.fillRect(1, 0, 6, 2);
+  }
+  ctx.fillStyle = hex(look.eyes);
+  ctx.fillRect(2, 4, 1, 1);
+  ctx.fillRect(5, 4, 1, 1);
+  ctx.fillStyle = hex(look.body);
+  ctx.fillRect(0, 7, 8, 1);
+  const url = c.toDataURL();
+  cache.set(key, url);
+  return url;
+}
+
+export function enemyPortrait(id, look, size = 32) {
+  const img = document.createElement('img');
+  img.src = enemyPortraitUrl(id, look);
+  img.className = 'px-icon';
+  img.width = size;
+  img.height = size;
+  img.draggable = false;
+  return img;
 }
 
 export function iconImg(name, size = 32, cls = 'px-icon') {

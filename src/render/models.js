@@ -357,6 +357,14 @@ function buildHat(look) {
       g.add(veil);
       break;
     }
+    case 'ears': {
+      for (const side of [-1, 1]) {
+        const ear = box(0.08, 0.08, 0.05, hm);
+        ear.position.set(side * 0.11, 0.33, 0);
+        g.add(ear);
+      }
+      break;
+    }
     default:
       break;
   }
@@ -408,6 +416,17 @@ export function buildEnemy(look) {
   const mouth = box(0.1, 0.015, 0.02, mat(0x301010));
   mouth.position.set(0, 0.07, 0.14);
   neck.add(mouth);
+  if (look.bear) {
+    const snout = box(0.14, 0.1, 0.1, mat(0x8a6040));
+    snout.position.set(0, 0.1, 0.17);
+    neck.add(snout);
+    const nose = box(0.05, 0.035, 0.02, mat(0x101010));
+    nose.position.set(0, 0.13, 0.225);
+    neck.add(nose);
+    const chain = box(0.36, 0.03, 0.3, mat(0x8a8a90, { emissive: 0x101014 }));
+    chain.position.set(0, 1.12, 0.02);
+    body.add(chain);
+  }
   if (look.mask) {
     const mask = box(0.25, 0.2, 0.02, mat(0xf4f0e8));
     mask.position.set(0, 0.17, 0.15);

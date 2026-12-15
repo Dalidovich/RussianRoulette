@@ -15,10 +15,15 @@ export const RELICS = {
   glove: { rarity: 'rare', price: 180, icon: 'glove' },
   sleeve: { rarity: 'rare', price: 180, icon: 'sleeve' },
   silver: { rarity: 'rare', price: 170, icon: 'silver' },
+  watch: { rarity: 'uncommon', price: 130, icon: 'watch' },
+  photo: { rarity: 'rare', price: 160, icon: 'photo' },
+  cat: { rarity: 'uncommon', price: 110, icon: 'cat' },
+  scar: { rarity: 'common', price: 100, icon: 'scar' },
+  string: { rarity: 'rare', price: 175, icon: 'string' },
 };
 
 export const RELIC_VALUES = {
-  mirror: 0.35,
+  mirror: 0.25,
   rustypin: 1 / 6,
   ear: 0.34,
   goldtooth: 0.5,

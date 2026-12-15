@@ -17,16 +17,28 @@ export const CARDS = {
   bandage: { cost: [2, 1], rarity: 'rare', exhaust: true },
   pass: { cost: [2, 1], rarity: 'rare', exhaust: true },
   lastchance: { cost: [0, 0], rarity: 'rare' },
+  reload: { cost: [1, 0], rarity: 'uncommon' },
+  tally: { cost: [0, 0], rarity: 'uncommon' },
+  smoke: { cost: [0, 0], rarity: 'common' },
   tremor: { cost: [null, null], rarity: 'curse' },
+  shiver: { cost: [null, null], rarity: 'curse' },
 };
 
-export const STARTER_DECK = ['peek', 'peek', 'peek', 'spin', 'spin', 'aim', 'skip', 'stake'];
+export const STARTER_DECKS = {
+  standard: { hp: 6, coins: 25, cards: ['peek', 'peek', 'peek', 'spin', 'spin', 'aim', 'skip', 'stake'] },
+  sharp: { hp: 5, coins: 40, cards: ['peek', 'peek', 'swap', 'swap', 'count', 'aim', 'skip', 'stake'] },
+  desperado: { hp: 7, coins: 10, cards: ['aim', 'aim', 'peek', 'peek', 'spin', 'lastchance', 'smoke', 'heavy'] },
+};
+
+export const STARTER_DECK = STARTER_DECKS.standard.cards;
 
 export const CARD_VALUES = {
   stake: [12, 25],
   count: [2, 3],
   sweat: [2, 3],
   lastchance: [2, 3],
+  tally: [0, 1],
+  smoke: [3, 4],
 };
 
 export const RARITY_WEIGHT = { common: 60, uncommon: 32, rare: 8 };
@@ -51,6 +63,6 @@ export function isPlayableType(card) {
   return CARDS[card.id].cost[0] !== null;
 }
 
-export function rewardPool() {
-  return Object.keys(CARDS).filter((id) => CARDS[id].rarity !== 'curse');
+export function rewardPool(locked = []) {
+  return Object.keys(CARDS).filter((id) => CARDS[id].rarity !== 'curse' && !locked.includes(id));
 }

@@ -6,13 +6,11 @@ let noiseBuffer = null;
 let heartTimer = null;
 
 const SINK_KEY = 'baraban.sink';
-const CHOSEN_KEY = 'baraban.sinkChosen';
 let sinkId = localStorage.getItem(SINK_KEY) || '';
-let outputChosen = localStorage.getItem(CHOSEN_KEY) === '1' || !supportsOutputSelection();
 let sinkReady = false;
 
 function audible() {
-  return enabled && outputChosen && sinkReady;
+  return enabled && sinkReady;
 }
 
 function updateGain() {
@@ -48,18 +46,12 @@ async function applySink() {
       await ctx.setSinkId(sinkId);
     } catch {
       sinkId = '';
-      outputChosen = false;
       localStorage.removeItem(SINK_KEY);
-      localStorage.removeItem(CHOSEN_KEY);
       await ctx.setSinkId('').catch(() => {});
     }
   }
   sinkReady = true;
   updateGain();
-}
-
-export function isOutputChosen() {
-  return outputChosen;
 }
 
 export async function listOutputDevices() {
@@ -84,8 +76,6 @@ export function currentOutputId() {
 
 export async function setOutputDevice(id) {
   sinkId = id === 'default' ? '' : id || '';
-  outputChosen = true;
-  localStorage.setItem(CHOSEN_KEY, '1');
   if (sinkId) localStorage.setItem(SINK_KEY, sinkId);
   else localStorage.removeItem(SINK_KEY);
   ensure();

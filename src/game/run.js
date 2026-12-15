@@ -1,76 +1,160 @@
-import { CARDS, STARTER_DECK, RARITY_WEIGHT, RARITY_PRICE, makeCard, rewardPool } from '../data/cards.js';
+import { CARDS, STARTER_DECKS, RARITY_WEIGHT, RARITY_PRICE, makeCard, rewardPool } from '../data/cards.js';
 import { ENEMIES, enemiesFor } from '../data/enemies.js';
 import { RELICS, RELIC_VALUES } from '../data/relics.js';
 import { EVENTS } from '../data/events.js';
-import { chance, pick, sample, weightedPick, randInt } from '../core/rng.js';
+import { chance, pick, sample, weightedPick, randInt, shuffle } from '../core/rng.js';
 
 export const ACTS = 3;
 export const BOSS_FLOOR = 5;
 export const START_HP = 6;
-export const REST_HEAL = 3;
+export const REST_HEAL = 4;
+export const REST_SANITY = 15;
+export const ACT_SANITY = 25;
 
-export function newRun() {
-  return {
-    hp: START_HP,
-    maxHp: START_HP,
-    coins: 25,
-    deck: STARTER_DECK.map((id) => makeCard(id)),
+export function newRun({ deck = 'standard', locked = { cards: [], relics: [] } } = {}) {
+  const starter = STARTER_DECKS[deck] || STARTER_DECKS.standard;
+  const run = {
+    deckId: deck,
+    hp: starter.hp,
+    maxHp: starter.hp,
+    coins: starter.coins,
+    sanity: 100,
+    deck: starter.cards.map((id) => makeCard(id)),
     relics: [],
+    locked,
     act: 0,
     floor: 0,
     removals: 0,
     recentEnemies: [],
     seenEvents: [],
+    photoSpent: false,
+    bossKills: 0,
+    map: null,
+    mapPos: null,
+    path: [],
     stats: { duels: 0, coins: 0, shotsTaken: 0, shotsDealt: 0, startedAt: Date.now() },
   };
-}
-
-function pickEnemy(run, tier) {
-  const pool = enemiesFor(run.act, tier);
-  const fresh = pool.filter((id) => !run.recentEnemies.includes(id));
-  return pick(fresh.length ? fresh : pool);
+  run.map = genActMap(run);
+  return run;
 }
 
 const NODE_WEIGHTS = [
-  { value: 'duel', weight: 46 },
-  { value: 'event', weight: 22 },
-  { value: 'shop', weight: 12 },
-  { value: 'rest', weight: 9 },
+  { value: 'duel', weight: 36 },
+  { value: 'event', weight: 24 },
+  { value: 'shop', weight: 15 },
+  { value: 'rest', weight: 15 },
   { value: 'elite', weight: 14 },
 ];
 
-export function genChoices(run) {
-  const f = run.floor;
-  if (f === BOSS_FLOOR) return [{ type: 'boss', enemyId: enemiesFor(run.act, 'boss')[0] }];
-  if (f === BOSS_FLOOR - 1) return [{ type: 'rest' }, { type: 'shop' }];
-  if (f === 0) {
-    const pool = enemiesFor(run.act, 'normal');
-    return sample(pool, 2).map((enemyId) => ({ type: 'duel', enemyId }));
+function floorWidth(f) {
+  if (f === BOSS_FLOOR) return 1;
+  if (f === BOSS_FLOOR - 1) return 2;
+  if (f === 0) return 3;
+  return 3 + randInt(2);
+}
+
+function crosses(edgeList, i, j) {
+  return edgeList.some(([k, l]) => (i < k && j > l) || (i > k && j < l));
+}
+
+function nearestIndex(row, x) {
+  let best = 0;
+  for (let i = 1; i < row.length; i++) if (Math.abs(row[i].x - x) < Math.abs(row[best].x - x)) best = i;
+  return best;
+}
+
+function assignTypes(run, row, f) {
+  if (f === BOSS_FLOOR) {
+    row[0].type = 'boss';
+    row[0].enemyId = enemiesFor(run.act, 'boss')[0];
+    return;
   }
-  const nodes = [];
+  if (f === BOSS_FLOOR - 1) {
+    const types = shuffle(['rest', 'shop']);
+    row.forEach((n, i) => { n.type = types[i]; });
+    return;
+  }
+  const normals = shuffle(enemiesFor(run.act, 'normal').slice());
+  const elites = shuffle(enemiesFor(run.act, 'elite').slice());
+  let ni = 0;
+  let ei = 0;
   const used = new Set();
-  let guard = 0;
-  while (nodes.length < 3 && guard++ < 50) {
-    const type = weightedPick(NODE_WEIGHTS.filter((w) => w.value !== 'elite' || f >= 2));
-    if (type !== 'duel' && used.has(type)) continue;
-    if (type === 'duel') {
-      const enemyId = pickEnemy(run, 'normal');
-      if (nodes.some((n) => n.enemyId === enemyId)) continue;
-      nodes.push({ type, enemyId });
-    } else if (type === 'elite') {
-      nodes.push({ type, enemyId: pickEnemy(run, 'elite') });
-    } else {
-      nodes.push({ type });
+  for (const n of row) {
+    const allowed = NODE_WEIGHTS.filter((w) => (w.value !== 'elite' || f >= 2)
+      && (w.value !== 'rest' || f !== BOSS_FLOOR - 2)
+      && (w.value === 'duel' || w.value === 'event' || !used.has(w.value)));
+    n.type = f === 0 ? 'duel' : weightedPick(allowed);
+    used.add(n.type);
+  }
+  if (f === 2 && !row.some((n) => n.type === 'rest')) {
+    const spot = row.find((n) => n.type === 'event') || row[randInt(row.length)];
+    spot.type = 'rest';
+  }
+  if (!row.some((n) => n.type === 'duel' || n.type === 'elite')) row.find((n) => n.type !== 'rest').type = 'duel';
+  for (const n of row) {
+    if (n.type === 'duel') n.enemyId = normals[ni++ % normals.length];
+    if (n.type === 'elite') n.enemyId = elites[ei++ % elites.length];
+  }
+}
+
+export function genActMap(run) {
+  const floors = [];
+  let id = 0;
+  for (let f = 0; f <= BOSS_FLOOR; f++) {
+    const n = floorWidth(f);
+    const row = [];
+    for (let i = 0; i < n; i++) {
+      const base = n === 1 ? 0.5 : 0.08 + (0.84 * i) / (n - 1);
+      const jitter = n === 1 ? 0 : (Math.random() - 0.5) * 0.08;
+      row.push({ id: `a${run.act}n${id++}`, floor: f, x: base + jitter, type: null, enemyId: null });
     }
-    used.add(type);
+    assignTypes(run, row, f);
+    floors.push(row);
   }
-  if (!nodes.some((n) => n.type === 'duel' || n.type === 'elite')) {
-    nodes[randInt(nodes.length)] = { type: 'duel', enemyId: pickEnemy(run, 'normal') };
+  const edges = {};
+  for (let f = 0; f < BOSS_FLOOR; f++) {
+    const a = floors[f];
+    const b = floors[f + 1];
+    const list = [];
+    const add = (i, j) => {
+      if (list.some(([x, y]) => x === i && y === j)) return;
+      list.push([i, j]);
+    };
+    if (f + 1 === BOSS_FLOOR - 1) a.forEach((u, i) => b.forEach((v, j) => add(i, j)));
+    a.forEach((u, i) => add(i, nearestIndex(b, u.x)));
+    b.forEach((v, j) => {
+      if (!list.some(([, y]) => y === j)) add(nearestIndex(a, v.x), j);
+    });
+    a.forEach((u, i) => {
+      if (!chance(0.75)) return;
+      const j0 = nearestIndex(b, u.x);
+      const j = j0 + (chance(0.5) ? 1 : -1);
+      if (j < 0 || j >= b.length || crosses(list, i, j)) return;
+      add(i, j);
+    });
+    for (const u of a) edges[u.id] = [];
+    for (const [i, j] of list) edges[a[i].id].push(b[j].id);
   }
-  return nodes;
+  return { floors, edges };
+}
+
+export function findNode(run, nodeId) {
+  for (const row of run.map.floors) {
+    const n = row.find((x) => x.id === nodeId);
+    if (n) return n;
+  }
+  return null;
+}
+
+export function genChoices(run) {
+  if (!run.mapPos) return run.map.floors[0];
+  return (run.map.edges[run.mapPos] || []).map((id) => findNode(run, id));
 }
 
 export function enterNode(run, node) {
+  run.mapPos = node.id;
+  run.path.push(node.id);
+  run.floor = node.floor;
   if (node.enemyId) {
     run.recentEnemies.push(node.enemyId);
     if (run.recentEnemies.length > 3) run.recentEnemies.shift();
@@ -89,8 +173,8 @@ export function rollRarity(boost = 0) {
   ]);
 }
 
-export function randomCardId(rarity) {
-  const pool = rewardPool().filter((id) => CARDS[id].rarity === rarity);
+export function randomCardId(run, rarity) {
+  const pool = rewardPool(run.locked.cards).filter((id) => CARDS[id].rarity === rarity);
   return pick(pool);
 }
 
@@ -98,16 +182,17 @@ export function rewardCards(run, tier) {
   const boost = tier === 'boss' ? 20 : tier === 'elite' ? 10 : run.act * 4;
   const ids = new Set();
   let guard = 0;
-  while (ids.size < 3 && guard++ < 50) ids.add(randomCardId(rollRarity(boost)));
+  while (ids.size < 3 && guard++ < 50) ids.add(randomCardId(run, rollRarity(boost)));
   return [...ids].map((id) => makeCard(id, run.act >= 2 && chance(0.15)));
 }
 
 export function availableRelics(run) {
-  return Object.keys(RELICS).filter((id) => !run.relics.includes(id));
+  return Object.keys(RELICS).filter((id) => !run.relics.includes(id) && !run.locked.relics.includes(id));
 }
 
-export function randomRelic(run, preferRare = false) {
-  const pool = availableRelics(run);
+export function randomRelic(run, preferRare = false, onlyRare = false) {
+  let pool = availableRelics(run);
+  if (onlyRare && pool.some((id) => RELICS[id].rarity === 'rare')) pool = pool.filter((id) => RELICS[id].rarity === 'rare');
   if (!pool.length) return null;
   return weightedPick(pool.map((id) => ({
     value: id,
@@ -140,15 +225,45 @@ export function heal(run, amount) {
   return run.hp - before;
 }
 
+export function restoreSanity(run, amount) {
+  const before = run.sanity;
+  run.sanity = Math.min(100, run.sanity + amount);
+  return run.sanity - before;
+}
+
+export function photoAvailable(run) {
+  return run.relics.includes('photo') && !run.photoSpent;
+}
+
 export function damage(run, amount) {
+  if (run.hp - amount <= 0 && photoAvailable(run)) {
+    run.photoSpent = true;
+    run.hp = 1;
+    return false;
+  }
   run.hp = Math.max(0, run.hp - amount);
   return run.hp <= 0;
 }
 
+export function duelOptions(run, enemyId) {
+  return {
+    hp: run.hp,
+    maxHp: run.maxHp,
+    deck: run.deck,
+    relics: run.relics,
+    enemyId,
+    sanity: run.sanity,
+    photo: photoAvailable(run),
+  };
+}
+
 export function finishDuel(run, duel, tier) {
   run.hp = duel.player.hp;
+  run.sanity = duel.sanity;
+  if (duel.photoUsed) run.photoSpent = true;
   run.stats.duels++;
   if (duel.winner !== 'player') return { won: false };
+  if (tier === 'boss') run.bossKills++;
   let coins = duel.pot;
   if (run.relics.includes('goldtooth')) coins = Math.round(coins * (1 + RELIC_VALUES.goldtooth));
   run.coins += coins;
@@ -163,8 +278,12 @@ export function completeBoss(run) {
   run.act++;
   run.floor = 0;
   run.recentEnemies = [];
+  run.mapPos = null;
+  run.path = [];
+  run.map = genActMap(run);
   const healed = heal(run, run.maxHp);
-  return { victory: false, healed };
+  const calmed = restoreSanity(run, ACT_SANITY);
+  return { victory: false, healed, calmed };
 }
 
 export function shopStock(run) {
@@ -173,8 +292,8 @@ export function shopStock(run) {
   let guard = 0;
   while (cards.length < 4 && guard++ < 50) {
     const rarity = rollRarity(run.act * 5);
-    const id = randomCardId(rarity);
-    if (ids.has(id)) continue;
+    const id = randomCardId(run, rarity);
+    if (!id || ids.has(id)) continue;
     ids.add(id);
     cards.push({ card: makeCard(id), price: RARITY_PRICE[rarity] + randInt(11) - 5, sold: false });
   }
@@ -206,6 +325,7 @@ export function eventOptionAvailable(run, eventId, option) {
   if (eventId === 'confession' && option === 'confess' && run.deck.length <= 5) return false;
   if (eventId === 'debt' && option === 'sign' && run.maxHp <= 3) return false;
   if (eventId === 'mirror' && option === 'look' && run.hp <= 1) return false;
+  if (eventId === 'lifebet' && option === 'sell' && (run.maxHp <= 3 || !availableRelics(run).length)) return false;
   return true;
 }
 
@@ -224,7 +344,7 @@ export function resolveEvent(run, eventId, option) {
     case 'gunsmith.upgrade':
       return { text: 'gunsmith.done', pick: 'upgrade' };
     case 'cardtable.buy': {
-      const card = makeCard(randomCardId(chance(0.35) ? 'rare' : 'uncommon'));
+      const card = makeCard(randomCardId(run, chance(0.35) ? 'rare' : 'uncommon'));
       run.deck.push(card);
       return { text: 'cardtable.done', card };
     }
@@ -238,6 +358,7 @@ export function resolveEvent(run, eventId, option) {
       return { text: 'body.done', relic };
     }
     case 'confession.confess':
+      restoreSanity(run, 25);
       return { text: 'confession.done', pick: 'remove' };
     case 'debt.sign':
       run.coins += 100;
@@ -255,6 +376,13 @@ export function resolveEvent(run, eventId, option) {
       return { text: 'bet.lose' };
     case 'doctor.treat':
       return { text: 'doctor.done', healed: heal(run, 3) };
+    case 'lifebet.sell': {
+      run.maxHp -= 1;
+      run.hp = Math.min(run.hp, run.maxHp);
+      const relic = randomRelic(run, true, true);
+      if (relic) addRelic(run, relic);
+      return { text: 'lifebet.done', relic };
+    }
     default:
       return { text: 'leave' };
   }

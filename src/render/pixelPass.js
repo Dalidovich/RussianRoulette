@@ -15,7 +15,12 @@ uniform float uRed;
 uniform float uWhite;
 uniform float uDark;
 uniform float uTime;
+uniform float uGlitch;
 varying vec2 vUv;
+
+float hash(float n) {
+  return fract(sin(n) * 43758.5453);
+}
 
 float bayer(vec2 p) {
   int x = int(mod(p.x, 4.0));
@@ -31,8 +36,18 @@ float bayer(vec2 p) {
 }
 
 void main() {
-  vec2 px = floor(vUv * uResolution);
-  vec3 col = texture2D(tDiffuse, vUv).rgb;
+  vec2 uv = vUv;
+  float slice = floor(uv.y * 24.0);
+  float tick = floor(uTime * 12.0);
+  float tear = step(1.0 - uGlitch * 0.35, hash(slice * 7.13 + tick));
+  uv.x += tear * (hash(slice + tick * 3.1) - 0.5) * 0.08 * uGlitch;
+  vec2 px = floor(uv * uResolution);
+  float split = uGlitch * 0.006 * (0.5 + tear);
+  vec3 col = vec3(
+    texture2D(tDiffuse, uv + vec2(split, 0.0)).r,
+    texture2D(tDiffuse, uv).g,
+    texture2D(tDiffuse, uv - vec2(split, 0.0)).b
+  );
   vec2 c = vUv - 0.5;
   float vig = smoothstep(0.85, 0.25, length(c * vec2(1.1, 1.0)));
   float vigTop = smoothstep(0.85, 0.3, length(c * vec2(1.1, c.y > 0.0 ? 0.7 : 1.0)));
@@ -64,6 +79,7 @@ export class PixelPass {
         uWhite: { value: 0 },
         uDark: { value: 0 },
         uTime: { value: 0 },
+        uGlitch: { value: 0 },
       },
       vertexShader,
       fragmentShader,

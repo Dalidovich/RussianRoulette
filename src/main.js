@@ -4,6 +4,8 @@ import { DuelView } from './ui/duelView.js';
 import { $ } from './ui/dom.js';
 import * as S from './ui/screens.js';
 import * as R from './game/run.js';
+import * as P from './core/profile.js';
+import { chipsForRun } from './data/meta.js';
 import { unlockAudio, startAmbient, setEnabled, isEnabled, sfx } from './audio/sfx.js';
 
 const STATS_KEY = 'baraban.stats';
@@ -56,7 +58,11 @@ class App {
   }
 
   startRun() {
-    this.run = R.newRun();
+    S.showDeckChoice((deck) => this.beginRun(deck));
+  }
+
+  beginRun(deck) {
+    this.run = R.newRun({ deck, locked: P.lockedPools() });
     const stats = this.loadStats();
     stats.runs++;
     this.saveStats(stats);
@@ -116,7 +122,7 @@ class App {
           return;
         }
         this.renderHud();
-        S.showActCleared(this, out.healed, () => this.nextFloor());
+        S.showActCleared(this, out.healed, out.calmed, () => this.nextFloor());
         return;
       }
       this.proceed();
@@ -136,12 +142,15 @@ class App {
     stats.bestAct = Math.max(stats.bestAct || 0, this.run.act + 1);
     if (victory) stats.wins++;
     this.saveStats(stats);
+    const run = this.run;
+    const gained = chipsForRun({ act: run.act, floor: run.floor, victory, bossKills: run.bossKills });
+    P.addChips(gained);
     $('duel-ui').classList.add('hidden');
     if (victory) sfx.victory();
     else sfx.defeat();
     this.renderHud();
     if (!victory) await this.stage.fadeOut(1200);
-    S.showGameOver(this, victory);
+    S.showGameOver(this, victory, gained);
   }
 }
 
