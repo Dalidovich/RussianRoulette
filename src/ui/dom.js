@@ -42,26 +42,61 @@ export function button(label, onClick, cls = '') {
 }
 
 const tip = () => $('tooltip');
+const TOUCH_TIP_MS = 2600;
+let touchTipTimer = null;
+let touchTipOwner = null;
+
+function placeTooltip(x, y) {
+  const tt = tip();
+  const left = Math.max(6, Math.min(window.innerWidth - tt.offsetWidth - 6, x));
+  const top = Math.max(6, Math.min(window.innerHeight - tt.offsetHeight - 6, y));
+  tt.style.left = `${left}px`;
+  tt.style.top = `${top}px`;
+}
+
+function showTooltipContent(content) {
+  const tt = tip();
+  tt.innerHTML = content;
+  tt.classList.remove('hidden');
+}
+
+window.addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'mouse' && touchTipOwner) hideTooltip();
+}, true);
 
 export function attachTooltip(node, getContent) {
   node.addEventListener('mouseenter', () => {
+    if (touchTipOwner) return;
     const content = getContent();
     if (!content) return;
-    const tt = tip();
-    tt.innerHTML = content;
-    tt.classList.remove('hidden');
+    showTooltipContent(content);
   });
   node.addEventListener('mousemove', (e) => {
-    const tt = tip();
-    const x = Math.min(window.innerWidth - tt.offsetWidth - 10, e.clientX + 16);
-    const y = Math.min(window.innerHeight - tt.offsetHeight - 10, e.clientY + 16);
-    tt.style.left = `${x}px`;
-    tt.style.top = `${y}px`;
+    if (touchTipOwner) return;
+    placeTooltip(e.clientX + 16, e.clientY + 16);
   });
-  node.addEventListener('mouseleave', () => tip().classList.add('hidden'));
+  node.addEventListener('mouseleave', () => {
+    if (!touchTipOwner) tip().classList.add('hidden');
+  });
+  node.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse') return;
+    const content = getContent();
+    if (!content) return;
+    showTooltipContent(content);
+    const r = node.getBoundingClientRect();
+    const tt = tip();
+    const below = r.bottom + 8;
+    const y = below + tt.offsetHeight > window.innerHeight - 6 ? r.top - tt.offsetHeight - 8 : below;
+    placeTooltip(r.left + r.width / 2 - tt.offsetWidth / 2, y);
+    touchTipOwner = node;
+    clearTimeout(touchTipTimer);
+    touchTipTimer = setTimeout(hideTooltip, TOUCH_TIP_MS);
+  });
 }
 
 export function hideTooltip() {
+  clearTimeout(touchTipTimer);
+  touchTipOwner = null;
   tip().classList.add('hidden');
 }
 

@@ -379,6 +379,7 @@
   "act.cleared.calmed": "+{n} sanity",
 
   "map.hint": "The path goes from bottom to top. Glowing rooms are where you can go now.",
+  "map.hint.touch": "The path goes from bottom to top. Tap a glowing room to see what is inside, tap it again to go.",
 
   "map.legend": "Legend",
 

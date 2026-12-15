@@ -83,11 +83,24 @@ Then open http://localhost:8173. The server opens the browser for you. Use `--no
 
 Opening `index.html` directly (`file://`) does not work. ES modules and `fetch` need `http`.
 
-**Controls:** mouse only.
+**Controls:** mouse or touch. No keyboard needed.
 
 - Click a card to play it.
 - Click **Спустить курок** (Pull the trigger) to end your turn by firing.
 - Click a room on the map to move there.
+
+### On a phone
+
+The game runs in a mobile browser, in portrait and landscape. The layout adapts to the screen: your hand sits at the bottom and scrolls sideways, and the cylinder and the log move so they cover neither the opponent nor each other.
+
+- Tap a room on the map to see who is there. Tap it again to go in.
+- Tap a talisman to read what it does.
+
+<p>
+  <img src="docs/screenshots/mobile-duel.png" alt="A duel on a phone in portrait" height="360">
+  <img src="docs/screenshots/mobile-map.png" alt="The act map on a phone, with a room tooltip" height="360">
+</p>
+<img src="docs/screenshots/mobile-landscape.png" alt="A duel on a phone in landscape" height="200">
 
 **Sound** plays on the system default output. The title menu has a sound toggle and an optional output-device picker.
 

@@ -2,6 +2,7 @@ import { loadLocale, savedLang } from './core/i18n.js';
 import { Stage } from './render/stage.js';
 import { DuelView } from './ui/duelView.js';
 import { $ } from './ui/dom.js';
+import { watchLayout } from './ui/layout.js';
 import * as S from './ui/screens.js';
 import * as R from './game/run.js';
 import * as P from './core/profile.js';
@@ -17,6 +18,7 @@ class App {
     this.stage = new Stage($('stage'));
     this.duelView = new DuelView(this);
     this.run = null;
+    watchLayout();
     setEnabled(localStorage.getItem(SOUND_KEY) !== 'off');
     const unlock = () => {
       unlockAudio();

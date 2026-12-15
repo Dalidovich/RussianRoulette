@@ -12,6 +12,16 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const CAMERA_BASE = new THREE.Vector3(0, 1.32, 1.05);
 const CAMERA_LOOK = new THREE.Vector3(0, 1.08, -1.0);
 const GRIP_LOCAL = new THREE.Vector3(0, -0.07, -0.07);
+const PORTRAIT_HFOV = 68;
+const MAX_FOV = 100;
+
+function fovForAspect(aspect) {
+  if (aspect >= 1.3) return 62;
+  if (aspect >= 1) return 75;
+  const halfH = THREE.MathUtils.degToRad(PORTRAIT_HFOV / 2);
+  const vfov = THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(halfH) / aspect));
+  return Math.min(MAX_FOV, Math.max(75, vfov));
+}
 
 export class Stage {
   constructor(parent) {
@@ -110,7 +120,7 @@ export class Stage {
     this.renderer.setSize(w, h);
     this.pixel.setSize(w, h);
     this.camera.aspect = w / h;
-    this.baseFov = w / h < 1.3 ? 75 : 62;
+    this.baseFov = fovForAspect(w / h);
     this.camera.fov = this.baseFov + this.fovBoost;
     this.camera.updateProjectionMatrix();
   }

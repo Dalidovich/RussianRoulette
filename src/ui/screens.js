@@ -112,13 +112,12 @@ export function showRules() {
   m.append(p);
 }
 
-const MAP_W = 640;
-const MAP_H = 470;
+const MAP_PAD = 6;
 
 function nodePos(node) {
   return {
-    x: 34 + node.x * (MAP_W - 68),
-    y: MAP_H - 34 - (node.floor * (MAP_H - 68)) / R.BOSS_FLOOR,
+    x: MAP_PAD + node.x * (100 - MAP_PAD * 2),
+    y: 100 - MAP_PAD - (node.floor * (100 - MAP_PAD * 2)) / R.BOSS_FLOOR,
   };
 }
 
@@ -135,14 +134,16 @@ export function showMap(app, reachable) {
   const s = screen();
   const p = el('div', 'panel map-panel');
   p.append(el('h2', 'screen-title', t('act.label', { n: run.act + 1, name: t(`act.${run.act}`) })));
-  p.append(el('div', 'screen-sub', t('map.hint')));
+  const coarse = window.matchMedia('(pointer: coarse)').matches;
+  p.append(el('div', 'screen-sub', t(coarse ? 'map.hint.touch' : 'map.hint')));
   const area = el('div', 'tree-map');
-  area.style.width = `${MAP_W}px`;
-  area.style.height = `${MAP_H}px`;
   const lines = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  lines.setAttribute('width', MAP_W);
-  lines.setAttribute('height', MAP_H);
+  lines.setAttribute('viewBox', '0 0 100 100');
+  lines.setAttribute('preserveAspectRatio', 'none');
   lines.classList.add('tree-lines');
+  let armedNode = null;
+  let lastPointer = 'mouse';
+  area.addEventListener('pointerdown', (e) => { lastPointer = e.pointerType; }, true);
   area.append(lines);
   const reachIds = new Set(reachable.map((n) => n.id));
   const pathSet = new Set(run.path);
@@ -178,13 +179,20 @@ export function showMap(app, reachable) {
       if (node.id === run.mapPos) cls.push('current');
       if (!reach && !pathSet.has(node.id) && node.floor <= run.floor && run.mapPos) cls.push('missed');
       const d = el('div', cls.join(' '));
-      d.style.left = `${pos.x}px`;
-      d.style.top = `${pos.y}px`;
+      d.style.left = `${pos.x}%`;
+      d.style.top = `${pos.y}%`;
       d.append(iconImg(NODE_ICON[node.type], node.type === 'boss' ? 40 : 28));
       attachTooltip(d, () => nodeTooltip(node));
       if (reach) {
         d.addEventListener('mouseenter', () => sfx.hover());
         d.addEventListener('click', () => {
+          if (lastPointer !== 'mouse' && armedNode !== d) {
+            armedNode?.classList.remove('armed');
+            armedNode = d;
+            d.classList.add('armed');
+            sfx.hover();
+            return;
+          }
           sfx.select();
           app.enterNode(node);
         });
