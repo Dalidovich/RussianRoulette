@@ -1,4 +1,4 @@
-import { t } from '../core/i18n.js';
+import { t, cycleLang } from '../core/i18n.js';
 import { ENEMIES } from '../data/enemies.js';
 import { EVENTS } from '../data/events.js';
 import { RELICS } from '../data/relics.js';
@@ -51,6 +51,11 @@ export function showTitle(app, stats, soundOn) {
     soundBtn.textContent = t('menu.sound', { state: t(on ? 'menu.on' : 'menu.off') });
   });
   col.append(soundBtn);
+  col.append(button(t('menu.lang', { name: t('lang.name') }), async () => {
+    await cycleLang();
+    app.renderHud();
+    showTitle(app, stats, isEnabled());
+  }));
   const outputBtn = button(t('menu.output', { name: '…' }), () => showOutputPicker(() => showTitle(app, stats, isEnabled())));
   outputLabel().then((name) => { outputBtn.textContent = t('menu.output', { name }); });
   col.append(outputBtn);

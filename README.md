@@ -10,7 +10,7 @@ Two people. One revolver. Everyone knows how many rounds are in the cylinder. No
 
 БАРАБАН (*Baraban*, "the cylinder") is a card-driven roguelike that runs in your browser. You sit across a green table from a stranger and take turns with the gun. Your cards bend the rules. Your nerve decides how many you can afford to play. The cylinder decides the rest.
 
-> The game is in **Russian only**. There is no English UI.
+> The game is available in **English** and **Russian**. Switch with the **Language** button on the title screen; the choice is saved. On first launch the language follows your browser settings.
 
 ## The duel
 
@@ -120,7 +120,7 @@ three.js is vendored in `vendor/`, so nothing needs to be built.
 | `src/render` | Three.js stage, low-poly models, pixel post-process |
 | `src/ui` | Screens, duel view, pixel icons |
 | `src/audio` | Synthesized sound effects |
-| `locale/ru.json` | All UI text |
+| `locale/` | All UI text (`ru.json`, `en.json`) |
 | `vendor/` | three.js r170 build and its MIT license |
 | `tools/` | Monte-Carlo balance simulators: `node tools/sim.mjs` (per-opponent duels), `node tools/runsim.mjs [N]` (full runs with a bot) |
 | `server.js`, `start.cmd` | Local static server |

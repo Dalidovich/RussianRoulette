@@ -6,6 +6,8 @@
   "menu.sound": "Звук: {state}",
   "menu.on": "вкл",
   "menu.off": "выкл",
+  "menu.lang": "Язык: {name}",
+  "lang.name": "Русский",
   "menu.output": "Вывод звука: {name}",
   "menu.output.default": "системный по умолчанию",
   "output.title": "Куда выводить звук?",

@@ -1,4 +1,4 @@
-import { loadLocale } from './core/i18n.js';
+import { loadLocale, savedLang } from './core/i18n.js';
 import { Stage } from './render/stage.js';
 import { DuelView } from './ui/duelView.js';
 import { $ } from './ui/dom.js';
@@ -13,7 +13,7 @@ const SOUND_KEY = 'baraban.sound';
 
 class App {
   async init() {
-    await loadLocale('ru');
+    await loadLocale(savedLang());
     this.stage = new Stage($('stage'));
     this.duelView = new DuelView(this);
     this.run = null;
