@@ -671,7 +671,7 @@ function codexEntries(tab) {
   if (tab === 'cards') {
     return Object.keys(CARDS).map((id) => ({
       seen: P.seen('cards', id),
-      locked: () => lockedTile(iconUrl(id)),
+      locked: () => lockedTile(iconUrl(id), 'card-slot'),
       open: () => cardView({ id, up: false }, { cls: 'static' }),
     }));
   }
