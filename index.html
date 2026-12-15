@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BARABAN</title>
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./node_modules/three/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="stage"></div>
+    <div id="hud-top" class="hidden"></div>
+    <div id="duel-ui" class="hidden">
+      <div id="enemy-panel"></div>
+      <div id="speech" class="hidden"></div>
+      <div id="enemy-card" class="hidden"></div>
+      <div id="log"></div>
+      <div id="cylinder-panel"></div>
+      <div id="player-panel"></div>
+      <div id="hand"></div>
+      <div id="pull-wrap"></div>
+      <div id="turn-banner" class="hidden"></div>
+    </div>
+    <div id="screen"></div>
+    <div id="modal" class="hidden"></div>
+    <div id="tooltip" class="hidden"></div>
+  </div>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>
