@@ -1,5 +1,6 @@
 import { UNLOCKS, LEGACY_UNLOCKS, lockedIds } from '../data/meta.js';
 import { CHARACTER_ORDER } from '../data/characters.js';
+import { masteryLevel } from '../data/mastery.js';
 
 const KEY = 'baraban.profile';
 const CODEX_GROUPS = ['cards', 'relics', 'enemies', 'events', 'bullets'];
@@ -8,11 +9,22 @@ function blank() {
   return {
     chips: 0,
     unlocked: [],
+    mastery: {},
+    masteryOff: false,
     codex: Object.fromEntries(CODEX_GROUPS.map((g) => [g, []])),
   };
 }
 
 let profile = load();
+
+function cleanMastery(raw) {
+  const out = {};
+  for (const id of CHARACTER_ORDER) {
+    const xp = Number(raw?.[id]);
+    if (xp > 0) out[id] = Math.floor(xp);
+  }
+  return out;
+}
 
 function load() {
   try {
@@ -22,6 +34,8 @@ function load() {
     return {
       chips: raw.chips || 0,
       unlocked: [...new Set((raw.unlocked || []).map((id) => LEGACY_UNLOCKS[id] || id))],
+      mastery: cleanMastery(raw.mastery),
+      masteryOff: raw.masteryOff === true,
       codex: Object.fromEntries(CODEX_GROUPS.map((g) => [g, raw.codex?.[g] || base.codex[g]])),
     };
   } catch {
@@ -69,6 +83,35 @@ export function isCharacterAvailable(id) {
 
 export function availableCharacters() {
   return CHARACTER_ORDER.filter(isCharacterAvailable);
+}
+
+export function masteryXp(id) {
+  return profile.mastery[id] || 0;
+}
+
+export function addMasteryXp(id, n) {
+  const beforeXp = masteryXp(id);
+  const afterXp = beforeXp + Math.max(0, n);
+  profile.mastery[id] = afterXp;
+  save();
+  return { beforeXp, afterXp, before: masteryLevel(beforeXp), after: masteryLevel(afterXp) };
+}
+
+export function masteryEnabled() {
+  return !profile.masteryOff;
+}
+
+export function setMasteryEnabled(on) {
+  profile.masteryOff = !on;
+  save();
+}
+
+export function activeMasteryLevel(id) {
+  return masteryEnabled() ? masteryLevel(masteryXp(id)) : 0;
+}
+
+export function cosmeticLevel(id) {
+  return masteryLevel(masteryXp(id));
 }
 
 export function markSeen(group, id) {

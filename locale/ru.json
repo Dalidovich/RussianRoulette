@@ -412,6 +412,16 @@
   "market.personal": "Личная карта: {char}.",
 
   "gameover.chips": "Получено фишек: {n}",
+  "mastery.level": "Мастерство {n}/{max} · {xp}/{next} оп.",
+  "mastery.max": "Мастерство {n}/{max} · МАКС",
+  "mastery.toggle.on": "Бонусы мастерства: вкл",
+  "mastery.toggle.off": "Бонусы мастерства: выкл",
+  "mastery.gain": "{char}: +{n} опыта мастерства",
+  "mastery.levelup": "Достигнут уровень мастерства {n}!",
+  "mastery.reward.upgrade": "Старт с улучшенной картой: {card}",
+  "mastery.reward.card": "Старт с дополнительной картой: {card}",
+  "mastery.reward.relic": "Старт с реликвией: {relic}",
+  "mastery.reward.look": "Золотой наряд и рамка портрета",
 
   "codex.title": "Фолиант",
   "codex.cards": "Карты",

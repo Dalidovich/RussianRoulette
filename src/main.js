@@ -7,7 +7,7 @@ import * as S from './ui/screens.js';
 import * as R from './game/run.js';
 import * as P from './core/profile.js';
 import { chipsForRun } from './data/meta.js';
-import { CHARACTERS } from './data/characters.js';
+import { characterLook } from './data/mastery.js';
 import { unlockAudio, startAmbient, setEnabled, isEnabled, sfx } from './audio/sfx.js';
 
 const STATS_KEY = 'baraban.stats';
@@ -65,8 +65,8 @@ class App {
   }
 
   beginRun(character) {
-    this.run = R.newRun({ character, unlocked: P.unlockedIds(), locked: P.lockedPools() });
-    this.stage.setPlayerLook(CHARACTERS[this.run.character].look);
+    this.run = R.newRun({ character, unlocked: P.unlockedIds(), locked: P.lockedPools(), mastery: P.activeMasteryLevel(character) });
+    this.stage.setPlayerLook(characterLook(this.run.character, P.cosmeticLevel(this.run.character)));
     const stats = this.loadStats();
     stats.runs++;
     this.saveStats(stats);
@@ -149,12 +149,13 @@ class App {
     const run = this.run;
     const gained = chipsForRun({ act: run.act, floor: run.floor, victory, bossKills: run.bossKills });
     P.addChips(gained);
+    const mastery = P.addMasteryXp(run.character, gained);
     $('duel-ui').classList.add('hidden');
     if (victory) sfx.victory();
     else sfx.defeat();
     this.renderHud();
     if (!victory) await this.stage.fadeOut(1200);
-    S.showGameOver(this, victory, gained);
+    S.showGameOver(this, victory, gained, mastery);
   }
 }
 

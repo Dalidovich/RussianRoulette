@@ -412,6 +412,16 @@
   "market.personal": "Personal card: {char}.",
 
   "gameover.chips": "Chips earned: {n}",
+  "mastery.level": "Mastery {n}/{max} · {xp}/{next} XP",
+  "mastery.max": "Mastery {n}/{max} · MAX",
+  "mastery.toggle.on": "Mastery bonuses: on",
+  "mastery.toggle.off": "Mastery bonuses: off",
+  "mastery.gain": "{char}: +{n} mastery XP",
+  "mastery.levelup": "Mastery level {n} reached!",
+  "mastery.reward.upgrade": "Starts with an upgraded {card}",
+  "mastery.reward.card": "Starts with an extra card: {card}",
+  "mastery.reward.relic": "Starts with a relic: {relic}",
+  "mastery.reward.look": "Golden outfit and portrait border",
 
   "codex.title": "Folio",
   "codex.cards": "Cards",

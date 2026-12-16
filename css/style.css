@@ -361,6 +361,19 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .char-text { flex: 1; min-width: 0; }
 .char-stats { font-size: 11px; color: var(--muted); margin-top: 4px; }
 .char-deck { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.char-tile.mastered { border-color: var(--gold); box-shadow: inset 0 0 0 1px var(--gold); }
+.hud-char.mastered { outline: 2px solid var(--gold); outline-offset: 1px; }
+.px-icon.upgraded { outline: 1px solid var(--gold); }
+.mastery-box { margin-top: 6px; }
+.mastery-label { font-size: 11px; color: var(--muted); }
+.mastery-bar { height: 6px; margin-top: 3px; border: 2px solid var(--edge-dim); background: #000a; }
+.mastery-fill { height: 100%; background: var(--gold); }
+.mastery-toggle { margin-bottom: 10px; }
+.go-mastery { margin: 10px auto 14px; max-width: 360px; text-align: left; }
+.go-mastery-gain { color: var(--gold); margin-bottom: 4px; }
+.go-levelup { margin-top: 8px; padding: 6px 10px; border: 2px solid var(--gold); background: #2a1a0c; }
+.go-levelup b { color: var(--gold); }
+.go-reward { font-size: 12px; margin-top: 2px; }
 .jackpot { margin-top: 4px; }
 .jackpot.win { color: var(--gold); }
 .jackpot.lose { color: #d86a5a; }

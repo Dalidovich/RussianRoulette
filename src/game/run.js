@@ -2,6 +2,7 @@ import { CARDS, RARITY_WEIGHT, RARITY_PRICE, makeCard, rewardPool } from '../dat
 import { CHARACTERS, starterCards } from '../data/characters.js';
 import { ENEMIES, enemiesFor } from '../data/enemies.js';
 import { RELICS, RELIC_VALUES } from '../data/relics.js';
+import { applyMastery } from '../data/mastery.js';
 import { EVENTS } from '../data/events.js';
 import { chance, pick, sample, weightedPick, randInt, shuffle } from '../core/rng.js';
 
@@ -12,7 +13,7 @@ export const REST_HEAL = 4;
 export const REST_SANITY = 15;
 export const ACT_SANITY = 25;
 
-export function newRun({ character = 'regular', unlocked = [], locked = { cards: [], relics: [] } } = {}) {
+export function newRun({ character = 'regular', unlocked = [], locked = { cards: [], relics: [] }, mastery = 0 } = {}) {
   const id = CHARACTERS[character] ? character : 'regular';
   const starter = CHARACTERS[id];
   const run = {
@@ -36,6 +37,7 @@ export function newRun({ character = 'regular', unlocked = [], locked = { cards:
     path: [],
     stats: { duels: 0, coins: 0, shotsTaken: 0, shotsDealt: 0, startedAt: Date.now() },
   };
+  applyMastery(run, mastery, addRelic);
   run.map = genActMap(run);
   return run;
 }

@@ -151,7 +151,7 @@ export function enemyPortrait(id, look, size = 32) {
 
 export function characterPortrait(id, look, size = 32) {
   const face = { skin: look.face ?? look.skin, hat: 'cap', hatColor: look.hat, eyes: look.eyes, body: look.sleeve };
-  return enemyPortrait(`char_${id}`, face, size);
+  return enemyPortrait(`char_${id}_${look.sleeve.toString(16)}`, face, size);
 }
 
 export function iconImg(name, size = 32, cls = 'px-icon') {

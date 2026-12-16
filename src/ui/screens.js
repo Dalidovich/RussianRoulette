@@ -10,10 +10,13 @@ import { iconImg, iconUrl, enemyPortrait, characterPortrait } from './icons.js';
 import { glitchLevel } from './duelView.js';
 import * as P from '../core/profile.js';
 import { UNLOCKS, AMMO_KINDS } from '../data/meta.js';
-import { CARDS, cardCost } from '../data/cards.js';
+import { CARDS, cardCost, makeCard } from '../data/cards.js';
 import {
   CHARACTERS, CHARACTER_ORDER, starterCards, swapsFor,
 } from '../data/characters.js';
+import {
+  MASTERY_MAX, characterLook, masteryProgress, applyMasteryCards, levelRewards, MASTERY_TRACKS,
+} from '../data/mastery.js';
 import {
   el, html, clear, $, button, cardView, cardDesc, relicIcon, attachTooltip, hideTooltip,
 } from './dom.js';
@@ -545,7 +548,19 @@ function formatTime(ms) {
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 }
 
-export function showGameOver(app, victory, chipsGained = 0) {
+function masteryGainBlock(character, mastery) {
+  const box = el('div', 'go-mastery');
+  box.append(el('div', 'go-mastery-gain', t('mastery.gain', { char: t(`char.${character}`), n: mastery.afterXp - mastery.beforeXp })));
+  box.append(masteryBlock(character));
+  for (let level = mastery.before + 1; level <= mastery.after; level++) {
+    const row = el('div', 'go-levelup', el('b', '', t('mastery.levelup', { n: level })));
+    for (const reward of levelRewards(character, level)) row.append(el('div', 'go-reward', rewardText(character, reward)));
+    box.append(row);
+  }
+  return box;
+}
+
+export function showGameOver(app, victory, chipsGained = 0, mastery = null) {
   const run = app.run;
   const s = screen();
   const p = el('div', 'panel center event');
@@ -561,6 +576,7 @@ export function showGameOver(app, victory, chipsGained = 0) {
     chipRow.append(iconImg('chip', 18), t('gameover.chips', { n: chipsGained }));
     p.append(chipRow);
   }
+  if (mastery && mastery.afterXp > mastery.beforeXp) p.append(masteryGainBlock(run.character, mastery));
   p.append(button(t('gameover.again'), () => app.toTitle()));
   s.append(p);
 }
@@ -575,7 +591,8 @@ export function renderHud(app, override = {}) {
   hud.classList.remove('hidden');
   const hp = override.hp ?? run.hp;
   const maxHp = override.maxHp ?? run.maxHp;
-  const portrait = el('div', 'hud-group hud-char', characterPortrait(run.character, CHARACTERS[run.character].look, 24));
+  const mastered = P.cosmeticLevel(run.character) >= MASTERY_MAX;
+  const portrait = el('div', `hud-group hud-char${mastered ? ' mastered' : ''}`, characterPortrait(run.character, characterLook(run.character, P.cosmeticLevel(run.character)), 24));
   attachTooltip(portrait, () => `<b>${t(`char.${run.character}`)}</b>${t(`char.${run.character}.desc`)}`);
   hud.append(portrait);
   const hpGroup = el('div', 'hud-group', el('span', 'hud-label', t('hud.hp')));
@@ -613,46 +630,90 @@ function characterStats(id) {
 
 function starterPreview(id) {
   const row = el('div', 'char-deck');
-  for (const cardId of starterCards(id, P.unlockedIds())) {
-    const icon = iconImg(cardId, 20);
-    attachTooltip(icon, () => `<b>${t(`card.${cardId}`)}</b>${cardDesc({ id: cardId, up: false })}`);
+  const deck = starterCards(id, P.unlockedIds()).map((cardId) => makeCard(cardId));
+  applyMasteryCards(deck, id, P.activeMasteryLevel(id));
+  for (const card of deck) {
+    const icon = iconImg(card.id, 20, card.up ? 'px-icon upgraded' : 'px-icon');
+    attachTooltip(icon, () => `<b>${t(`card.${card.id}`)}${card.up ? '+' : ''}</b>${cardDesc(card)}`);
     row.append(icon);
   }
   return row;
+}
+
+function masteryBlock(id) {
+  const xp = P.masteryXp(id);
+  const prog = masteryProgress(xp);
+  const box = el('div', 'mastery-box');
+  const label = prog.maxed
+    ? t('mastery.max', { n: prog.level, max: MASTERY_MAX })
+    : t('mastery.level', { n: prog.level, max: MASTERY_MAX, xp, next: prog.next });
+  box.append(el('div', 'mastery-label', label));
+  const bar = el('div', 'mastery-bar');
+  const fill = el('div', 'mastery-fill');
+  fill.style.width = `${prog.maxed ? 100 : Math.round((prog.into / prog.span) * 100)}%`;
+  bar.append(fill);
+  box.append(bar);
+  return box;
+}
+
+function rewardText(character, reward) {
+  const track = MASTERY_TRACKS[character];
+  if (reward.kind === 'upgrade') return t('mastery.reward.upgrade', { card: t(`card.${reward.id}`) });
+  if (reward.kind === 'card') return t('mastery.reward.card', { card: t(`card.${reward.id}`) });
+  if (reward.kind === 'relic') return t('mastery.reward.relic', { relic: t(`relic.${track.relic}`) });
+  return t('mastery.reward.look');
 }
 
 export function showCharacterChoice(onPick) {
   const m = modal();
   const p = el('div', 'panel picker');
   p.append(el('h2', 'screen-title', t('char.choose')));
+  const toggle = el('div', 'center mastery-toggle');
   const grid = el('div', 'char-grid');
-  for (const id of CHARACTER_ORDER) {
-    const available = P.isCharacterAvailable(id);
-    const tile = el('div', `char-tile ${available ? 'pickable' : 'locked'}`);
-    const portrait = characterPortrait(id, CHARACTERS[id].look, 56);
-    if (!available) portrait.classList.add('silhouette');
-    tile.append(portrait);
-    const txt = el('div', 'char-text');
-    txt.append(el('div', 'deck-name', t(`char.${id}`)));
-    if (available) {
-      txt.append(el('div', 'deck-desc', t(`char.${id}.desc`)), el('div', 'char-stats', characterStats(id)), starterPreview(id));
-      tile.addEventListener('click', () => {
-        hideTooltip();
-        closeModal();
-        onPick(id);
-      });
-      tile.addEventListener('mouseenter', () => sfx.hover());
-    } else {
-      txt.append(el('div', 'deck-desc', t('char.locked')));
-    }
-    tile.append(txt);
-    grid.append(tile);
-  }
+  const renderToggle = () => {
+    clear(toggle);
+    toggle.append(button(t(P.masteryEnabled() ? 'mastery.toggle.on' : 'mastery.toggle.off'), () => {
+      P.setMasteryEnabled(!P.masteryEnabled());
+      renderToggle();
+      renderGrid();
+    }, 'small-btn'));
+  };
+  const renderGrid = () => {
+    clear(grid);
+    for (const id of CHARACTER_ORDER) grid.append(characterTile(id, onPick));
+  };
+  renderToggle();
+  renderGrid();
+  p.append(toggle);
   p.append(grid);
   const c = el('div', 'center mt');
   c.append(button(t('codex.close'), closeModal));
   p.append(c);
   m.append(p);
+}
+
+function characterTile(id, onPick) {
+  const available = P.isCharacterAvailable(id);
+  const mastered = available && P.cosmeticLevel(id) >= MASTERY_MAX;
+  const tile = el('div', `char-tile ${available ? 'pickable' : 'locked'}${mastered ? ' mastered' : ''}`);
+  const portrait = characterPortrait(id, characterLook(id, available ? P.cosmeticLevel(id) : 0), 56);
+  if (!available) portrait.classList.add('silhouette');
+  tile.append(portrait);
+  const txt = el('div', 'char-text');
+  txt.append(el('div', 'deck-name', `${mastered ? '★ ' : ''}${t(`char.${id}`)}`));
+  if (available) {
+    txt.append(el('div', 'deck-desc', t(`char.${id}.desc`)), el('div', 'char-stats', characterStats(id)), starterPreview(id), masteryBlock(id));
+    tile.addEventListener('click', () => {
+      hideTooltip();
+      closeModal();
+      onPick(id);
+    });
+    tile.addEventListener('mouseenter', () => sfx.hover());
+  } else {
+    txt.append(el('div', 'deck-desc', t('char.locked')));
+  }
+  tile.append(txt);
+  return tile;
 }
 
 function swapNote(id) {
