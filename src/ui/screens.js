@@ -17,6 +17,8 @@ import {
 import {
   MASTERY_MAX, characterLook, masteryProgress, applyMasteryCards, levelRewards, MASTERY_TRACKS,
 } from '../data/mastery.js';
+import { activeHeatRules, HEAT_VALUES } from '../data/heat.js';
+import { AI_LEVELS } from '../game/ai.js';
 import {
   el, html, clear, $, button, cardView, cardDesc, relicIcon, attachTooltip, hideTooltip,
 } from './dom.js';
@@ -435,6 +437,30 @@ export function showShop(app, onDone) {
     }));
     healBtn.disabled = stock.healUsed || run.coins < stock.healPrice || run.hp >= run.maxHp;
     srow.append(healBtn);
+    const upgradeBtn = button(`${t('shop.upgrade')} — ${t('shop.price', { n: stock.upgradePrice })}`, () => {
+      showCardPicker(app, 'upgrade', (done) => {
+        if (done) {
+          run.coins -= stock.upgradePrice;
+          stock.upgradeUsed = true;
+          sfx.coin();
+          app.renderHud();
+        }
+        render();
+      }, { cancellable: true });
+    });
+    upgradeBtn.disabled = stock.upgradeUsed || run.coins < stock.upgradePrice || !R.upgradableCards(run).length;
+    srow.append(upgradeBtn);
+    const rerollBtn = button(`${t('shop.reroll')} — ${t('shop.price', { n: stock.rerollPrice })}`, () => {
+      if (!R.rerollShop(run, stock)) {
+        sfx.error();
+        return;
+      }
+      sfx.coin();
+      app.renderHud();
+      render();
+    });
+    rerollBtn.disabled = run.coins < stock.rerollPrice;
+    srow.append(rerollBtn);
     svc.append(srow);
     p.append(svc);
 
@@ -453,8 +479,8 @@ export function showRest(app, onDone) {
   p.append(el('h2', 'screen-title', t('rest.title')));
   p.append(el('div', 'event-text center', t('rest.text')));
   const opts = el('div', 'event-options');
-  const healBtn = button(t('rest.heal', { n: R.REST_HEAL, s: R.REST_SANITY }), () => {
-    R.heal(run, R.REST_HEAL);
+  const healBtn = button(t('rest.heal', { n: R.restHeal(run), s: R.REST_SANITY }), () => {
+    R.heal(run, R.restHeal(run));
     R.restoreSanity(run, R.REST_SANITY);
     sfx.heal();
     app.renderHud();
@@ -560,7 +586,7 @@ function masteryGainBlock(character, mastery) {
   return box;
 }
 
-export function showGameOver(app, victory, chipsGained = 0, mastery = null) {
+export function showGameOver(app, victory, chipsGained = 0, mastery = null, heatUnlocked = 0) {
   const run = app.run;
   const s = screen();
   const p = el('div', 'panel center event');
@@ -568,6 +594,8 @@ export function showGameOver(app, victory, chipsGained = 0, mastery = null) {
   if (victory) p.append(el('div', 'event-text', t('victory.text')));
   else p.append(el('div', 'event-text', t('gameover.text', { where: `${t('act.label', { n: run.act + 1, name: t(`act.${run.act}`) })}, ${t('floor.label', { n: Math.min(run.floor + 1, R.BOSS_FLOOR + 1), total: R.BOSS_FLOOR + 1 })}` })));
   p.append(el('div', 'go-stats', t('gameover.stats', { duels: run.stats.duels, coins: run.stats.coins, time: formatTime(Date.now() - run.stats.startedAt) })));
+  p.append(el('div', 'go-stats', t('gameover.difficulty', { heat: run.heat, ai: t(`ai.${run.ai}`) })));
+  if (heatUnlocked) p.append(el('div', 'go-levelup', el('b', '', t('heat.unlocked', { n: heatUnlocked, char: t(`char.${run.character}`) }))));
   const relics = el('div', 'reward-row');
   for (const id of run.relics) relics.append(relicIcon(id, 28));
   p.append(relics);
@@ -615,6 +643,11 @@ export function renderHud(app, override = {}) {
   for (const c of run.deck) P.markSeen('cards', c.id);
   for (const r of run.relics) P.markSeen('relics', r);
   hud.append(el('div', 'hud-act', t('act.label', { n: run.act + 1, name: t(`act.${run.act}`) })));
+  if (run.heat) {
+    const heatBadge = el('div', 'hud-heat', t('heat.badge', { n: run.heat }));
+    attachTooltip(heatBadge, () => heatTooltip(run.heat));
+    hud.append(heatBadge);
+  }
   hud.append(el('div', 'hud-spacer'));
   const relics = el('div', 'hud-relics');
   for (const id of run.relics) relics.append(relicIcon(id, 24));
@@ -677,10 +710,20 @@ export function showCharacterChoice(onPick) {
       renderToggle();
       renderGrid();
     }, 'small-btn'));
+    const aiRow = el('div', 'ai-row', el('span', 'hud-label', t('ai.label')));
+    for (const level of AI_LEVELS) {
+      const b = button(t(`ai.${level}`), () => {
+        P.setAiLevel(level);
+        renderToggle();
+      }, `small-btn${P.aiLevel() === level ? ' active' : ''}`);
+      attachTooltip(b, () => `<b>${t(`ai.${level}`)}</b>${t(`ai.${level}.desc`)}`);
+      aiRow.append(b);
+    }
+    toggle.append(aiRow);
   };
   const renderGrid = () => {
     clear(grid);
-    for (const id of CHARACTER_ORDER) grid.append(characterTile(id, onPick));
+    for (const id of CHARACTER_ORDER) grid.append(characterTile(id, onPick, renderGrid));
   };
   renderToggle();
   renderGrid();
@@ -692,7 +735,34 @@ export function showCharacterChoice(onPick) {
   m.append(p);
 }
 
-function characterTile(id, onPick) {
+function heatTooltip(heat) {
+  const rules = activeHeatRules(heat);
+  if (!rules.length) return `<b>${t('heat.label', { n: 0 })}</b>${t('heat.none')}`;
+  const list = rules.map((rule, i) => `${i + 1}. ${t(`heat.rule.${rule}`)}`).join('<br>');
+  return `<b>${t('heat.label', { n: heat })}</b>${list}<br>${t('heat.chips', { n: Math.round(HEAT_VALUES.chipBonus * heat * 100) })}`;
+}
+
+function heatControl(id, onChange) {
+  const max = P.heatMax(id);
+  const heat = P.heatPick(id);
+  const box = el('div', 'heat-row');
+  box.addEventListener('click', (e) => e.stopPropagation());
+  const shift = (delta) => {
+    P.setHeatPick(id, heat + delta);
+    hideTooltip();
+    onChange();
+  };
+  const down = button('−', () => shift(-1), 'small-btn');
+  down.disabled = heat <= 0;
+  const up = button('+', () => shift(1), 'small-btn');
+  up.disabled = heat >= max;
+  const label = el('span', `heat-value${heat ? ' hot' : ''}`, t('heat.value', { n: heat, max }));
+  attachTooltip(label, () => heatTooltip(heat));
+  box.append(down, label, up);
+  return box;
+}
+
+function characterTile(id, onPick, onChange) {
   const available = P.isCharacterAvailable(id);
   const mastered = available && P.cosmeticLevel(id) >= MASTERY_MAX;
   const tile = el('div', `char-tile ${available ? 'pickable' : 'locked'}${mastered ? ' mastered' : ''}`);
@@ -702,7 +772,7 @@ function characterTile(id, onPick) {
   const txt = el('div', 'char-text');
   txt.append(el('div', 'deck-name', `${mastered ? '★ ' : ''}${t(`char.${id}`)}`));
   if (available) {
-    txt.append(el('div', 'deck-desc', t(`char.${id}.desc`)), el('div', 'char-stats', characterStats(id)), starterPreview(id), masteryBlock(id));
+    txt.append(el('div', 'deck-desc', t(`char.${id}.desc`)), el('div', 'char-stats', characterStats(id)), starterPreview(id), masteryBlock(id), heatControl(id, onChange));
     tile.addEventListener('click', () => {
       hideTooltip();
       closeModal();

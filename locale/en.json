@@ -154,6 +154,8 @@
   "shop.remove": "Get rid of a card",
 
   "shop.heal": "Patch up (+1 life)",
+  "shop.upgrade": "Rework a card (upgrade)",
+  "shop.reroll": "New stock",
 
   "shop.leave": "Leave",
 
@@ -186,6 +188,7 @@
   "gameover.text": "You made it to: {where}.",
 
   "gameover.stats": "Duels: {duels} · Earned: {coins} ¤ · Time: {time}",
+  "gameover.difficulty": "Heat {heat} · Opponents: {ai}",
 
   "gameover.again": "Again",
   "victory.title": "YOU WALKED OUT OF THE PLACE",
@@ -204,7 +207,7 @@
   "card.skip.desc": "Advance the cylinder one chamber without firing.",
   "card.skip.desc.up": "Advance the cylinder one chamber and see what is in it.",
   "card.stake": "Stake",
-  "card.stake.desc": "If you were not wounded this turn, +{v} to the pot.",
+  "card.stake.desc": "If you were not wounded this turn, +{v} to the pot. The pot grows to at most double its starting size.",
   "card.count": "Tally Up",
   "card.count.desc": "Reveal the contents of {v} random unknown chambers.",
   "card.swap": "Switcheroo",
@@ -422,6 +425,26 @@
   "mastery.reward.card": "Starts with an extra card: {card}",
   "mastery.reward.relic": "Starts with a relic: {relic}",
   "mastery.reward.look": "Golden outfit and portrait border",
+  "ai.label": "Opponents:",
+  "ai.novice": "Novice",
+  "ai.normal": "Seasoned",
+  "ai.master": "Master",
+  "ai.novice.desc": "Plays by rote: shoots at you only when confident and walks into your bluffs.",
+  "ai.normal.desc": "Watches your vest and bluff, shoots whenever there is a chance, and reads your moves: spin the drum after a peek and they will guess the round was live.",
+  "ai.master.desc": "Plays out hundreds of possible outcomes before every move. Knows only what a real player would know, but squeezes everything out of it.",
+  "heat.label": "Heat {n}",
+  "heat.value": "Heat {n}/{max}",
+  "heat.badge": "Heat {n}",
+  "heat.none": "No extra hardships.",
+  "heat.chips": "Chips and mastery: +{n}%",
+  "heat.unlocked": "{char}: Heat {n} unlocked!",
+  "heat.rule.pot": "Duel winnings −25%",
+  "heat.rule.tough": "Elites and bosses have +1 life",
+  "heat.rule.prices": "Shop prices +25%",
+  "heat.rule.rest": "The bar heals 3; a new floor heals only half your lives",
+  "heat.rule.sharp": "Opponents get +1 nerve and draw +1 card",
+  "heat.rule.curse": "Start with a Tremor curse in your deck",
+  "heat.rule.arsenal": "Bosses load an extra bullet",
 
   "codex.title": "Folio",
   "codex.cards": "Cards",

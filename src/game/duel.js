@@ -4,6 +4,7 @@ import {
 import { ENEMIES } from '../data/enemies.js';
 import { RELIC_VALUES, QUIET_RELICS } from '../data/relics.js';
 import { BASE_NERVE, VENGEANCE_HEAL_CHANCE } from '../data/characters.js';
+import { heatHas } from '../data/heat.js';
 import { chance, shuffle, pick, weightedPick, randInt } from '../core/rng.js';
 import { Cylinder } from './cylinder.js';
 
@@ -21,6 +22,8 @@ export const SANITY_WIN = 2;
 export const SANITY_CALM = 1;
 const PATIENCE_CAP = 2;
 const STAREDOWN_CAP = 3;
+const POT_CAP = 2;
+const TELL_CARDS = ['spin', 'skip', 'pass'];
 
 const clampSanity = (v) => Math.max(0, Math.min(100, v));
 
@@ -52,8 +55,11 @@ function makeActor(side, hp, maxHp, nerveMax, drawCount, deck) {
 export class Duel {
   constructor({
     hp, maxHp, deck, relics, enemyId, sanity = 100, photo = false, chaos = false, blind = false, cardPool = [],
-    nerve = BASE_NERVE, hoard = 0, vengeance = false,
+    nerve = BASE_NERVE, hoard = 0, vengeance = false, heat = 0,
   }) {
+    this.heat = heat;
+    this.silent = false;
+    this.tells = { player: new Set(), enemy: new Set() };
     this.relics = new Set(relics);
     this.vengeance = vengeance;
     this.hoard = hoard + (this.has('piggy') ? RELIC_VALUES.piggy : 0);
@@ -69,7 +75,8 @@ export class Duel {
     this.watchUsed = false;
     this.undoSnap = null;
     const size = (this.def.chambers || 6) + (this.has('heavydrum') ? 1 : 0);
-    this.bullets = this.def.bullets + (this.has('cat') ? 1 : 0);
+    const boss = this.def.tier === 'boss';
+    this.bullets = this.def.bullets + (this.has('cat') ? 1 : 0) + (boss && heatHas(heat, 'arsenal') ? 1 : 0);
     this.specialChance = this.def.special ?? SPECIAL_CHANCE[this.def.act];
     this.ammo = this.def.ammo || DEFAULT_AMMO;
     this.cyl = new Cylinder(size);
@@ -80,8 +87,11 @@ export class Duel {
       4 + (this.has('sleeve') ? 1 : 0),
       playerDeck,
     );
-    this.enemy = makeActor('enemy', this.def.hp, this.def.hp, this.def.nerve, this.def.draw, this.def.deck.map((id) => makeCard(id)));
+    const enemyHp = this.def.hp + (this.def.tier !== 'normal' && heatHas(heat, 'tough') ? 1 : 0);
+    const sharp = heatHas(heat, 'sharp') && this.def.deck.length ? 1 : 0;
+    this.enemy = makeActor('enemy', enemyHp, enemyHp, this.def.nerve, this.def.draw + sharp, this.def.deck.map((id) => makeCard(id)));
     this.pot = this.def.coins * (this.has('cat') ? 2 : 1);
+    this.potCap = this.pot * POT_CAP;
     this.events = [];
     this.turn = 'player';
     this.turnNo = 0;
@@ -107,7 +117,25 @@ export class Duel {
   }
 
   emit(type, data = {}) {
+    if (this.silent) return;
     this.events.push({ type, ...data, snap: this.snapshot() });
+  }
+
+  clone() {
+    const d = Object.assign(Object.create(Duel.prototype), this);
+    d.relics = new Set(this.relics);
+    d.cyl = this.cyl.clone();
+    d.player = structuredClone(this.player);
+    d.enemy = structuredClone(this.enemy);
+    d.tells = { player: new Set(this.tells.player), enemy: new Set(this.tells.enemy) };
+    d.events = [];
+    d.undoSnap = null;
+    d.silent = true;
+    return d;
+  }
+
+  clearTells(...sides) {
+    for (const side of sides) this.tells[side].clear();
   }
 
   snapshot() {
@@ -193,6 +221,7 @@ export class Duel {
     const wheel = this.has('wheel') ? randInt(3) - 1 : 0;
     bullets = Math.max(1, Math.min(bullets + wheel, this.cyl.size - 1));
     this.cyl.reset(bullets, () => this.rollKind());
+    this.clearTells('player', 'enemy');
     this.weighed = false;
     this.emit('reload', { bullets: this.countHidden() ? null : bullets, size: this.cyl.size, pos: this.cyl.pos });
     if (wheel) this.emit('relicFired', { relic: 'wheel' });
@@ -351,6 +380,7 @@ export class Duel {
     c.known[side] = true;
     const forgot = this.cyl.forget(other(side), true) + (c.known[other(side)] ? 1 : 0);
     c.known[other(side)] = false;
+    this.clearTells(other(side));
     this.emit('load', { side, index: i, forgot });
     return true;
   }
@@ -452,7 +482,9 @@ export class Duel {
     a.nerve -= cardCost(card);
     a.flags.played += 1;
     this.emit('cardPlayed', { side, card });
+    const tell = this.tellIndex(side, card);
     this.applyCard(side, card);
+    if (tell >= 0) this.tells[other(side)].add(tell);
     const actor = this.actor(side);
     const returns = side === 'player' && this.has('string') && !actor.flags.stringUsed && !card.temp && !CARDS[card.id].exhaust;
     if (returns) {
@@ -462,6 +494,12 @@ export class Duel {
     } else if (card.temp || CARDS[card.id].exhaust) actor.exhausted.push(card);
     else actor.discard.push(card);
     return true;
+  }
+
+  tellIndex(side, card) {
+    const c = this.cyl.current;
+    const visible = !c.fired && c.known[side] && !c.known[other(side)];
+    return visible && TELL_CARDS.includes(card.id) ? this.cyl.pos : -1;
   }
 
   applyCard(side, card) {
@@ -514,6 +552,7 @@ export class Duel {
         [ci.kind, cj.kind] = [cj.kind, ci.kind];
         [ci.known[side], cj.known[side]] = [cj.known[side], ci.known[side]];
         const forgot = cyl.forget(other(side), false);
+        this.clearTells('player', 'enemy');
         this.emit('swap', { side, a: cyl.pos, b: j, forgot });
         break;
       }
@@ -632,6 +671,7 @@ export class Duel {
         [ci.kind, cj.kind] = [cj.kind, ci.kind];
         ci.known[other(side)] = false;
         cj.known[other(side)] = false;
+        this.clearTells('player', 'enemy');
         this.emit('rig', { side, a: cyl.pos, b: j });
         break;
       }
@@ -912,9 +952,10 @@ export class Duel {
       a.discard.push(makeCard('shiver'));
       this.emit('smoked', { side });
     }
-    if (!this.over && a.flags.staked && !a.hurt) {
-      this.pot += a.flags.staked;
-      this.emit('potUp', { side, amount: a.flags.staked, pot: this.pot });
+    const raise = Math.min(a.flags.staked, Math.max(0, this.potCap - this.pot));
+    if (!this.over && raise > 0 && !a.hurt) {
+      this.pot += raise;
+      this.emit('potUp', { side, amount: raise, pot: this.pot });
     }
     const quiet = !a.flags.played;
     if (!this.over) this.settleQuietTurn(side, quiet);

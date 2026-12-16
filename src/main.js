@@ -8,6 +8,7 @@ import * as R from './game/run.js';
 import * as P from './core/profile.js';
 import { chipsForRun } from './data/meta.js';
 import { characterLook } from './data/mastery.js';
+import { heatChips } from './data/heat.js';
 import { unlockAudio, startAmbient, setEnabled, isEnabled, sfx } from './audio/sfx.js';
 
 const STATS_KEY = 'baraban.stats';
@@ -65,7 +66,14 @@ class App {
   }
 
   beginRun(character) {
-    this.run = R.newRun({ character, unlocked: P.unlockedIds(), locked: P.lockedPools(), mastery: P.activeMasteryLevel(character) });
+    this.run = R.newRun({
+      character,
+      unlocked: P.unlockedIds(),
+      locked: P.lockedPools(),
+      mastery: P.activeMasteryLevel(character),
+      heat: P.heatPick(character),
+      ai: P.aiLevel(),
+    });
     this.stage.setPlayerLook(characterLook(this.run.character, P.cosmeticLevel(this.run.character)));
     const stats = this.loadStats();
     stats.runs++;
@@ -147,15 +155,16 @@ class App {
     if (victory) stats.wins++;
     this.saveStats(stats);
     const run = this.run;
-    const gained = chipsForRun({ act: run.act, floor: run.floor, victory, bossKills: run.bossKills });
+    const gained = heatChips(chipsForRun({ act: run.act, floor: run.floor, victory, bossKills: run.bossKills }), run.heat);
     P.addChips(gained);
     const mastery = P.addMasteryXp(run.character, gained);
+    const heatUnlocked = victory && P.recordHeatWin(run.character, run.heat) ? run.heat + 1 : 0;
     $('duel-ui').classList.add('hidden');
     if (victory) sfx.victory();
     else sfx.defeat();
     this.renderHud();
     if (!victory) await this.stage.fadeOut(1200);
-    S.showGameOver(this, victory, gained, mastery);
+    S.showGameOver(this, victory, gained, mastery, heatUnlocked);
   }
 }
 

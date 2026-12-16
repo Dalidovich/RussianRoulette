@@ -6,6 +6,7 @@ import { ENEMIES, enemiesFor } from '../data/enemies.js';
 import { RELICS, RELIC_VALUES } from '../data/relics.js';
 import { applyMastery } from '../data/mastery.js';
 import { EVENTS } from '../data/events.js';
+import { HEAT_VALUES, heatHas } from '../data/heat.js';
 import { chance, pick, sample, weightedPick, randInt, shuffle } from '../core/rng.js';
 
 export const ACTS = 3;
@@ -14,8 +15,17 @@ export const START_HP = 6;
 export const REST_HEAL = 4;
 export const REST_SANITY = 15;
 export const ACT_SANITY = 25;
+export const ACT_PRICE_STEP = 0.3;
+export const REROLL_PRICE = 20;
+export const REROLL_STEP = 15;
+export const UPGRADE_PRICE = 60;
+export const HEAL_PRICE = 30;
+export const REMOVE_PRICE = 50;
+export const REMOVE_STEP = 25;
 
-export function newRun({ character = 'regular', unlocked = [], locked = { cards: [], relics: [] }, mastery = 0 } = {}) {
+export function newRun({
+  character = 'regular', unlocked = [], locked = { cards: [], relics: [] }, mastery = 0, heat = 0, ai = 'normal',
+} = {}) {
   const id = CHARACTERS[character] ? character : 'regular';
   const starter = CHARACTERS[id];
   const run = {
@@ -27,6 +37,8 @@ export function newRun({ character = 'regular', unlocked = [], locked = { cards:
     deck: starterCards(id, unlocked).map((cardId) => makeCard(cardId)),
     relics: [],
     locked,
+    heat,
+    ai,
     act: 0,
     floor: 0,
     removals: 0,
@@ -40,6 +52,7 @@ export function newRun({ character = 'regular', unlocked = [], locked = { cards:
     stats: { duels: 0, coins: 0, shotsTaken: 0, shotsDealt: 0, startedAt: Date.now() },
   };
   applyMastery(run, mastery, addRelic);
+  if (heatHas(heat, 'curse')) run.deck.push(makeCard('tremor'));
   run.map = genActMap(run);
   return run;
 }
@@ -235,6 +248,18 @@ export function heal(run, amount) {
   return run.hp - before;
 }
 
+export function restHeal(run) {
+  return heatHas(run.heat, 'rest') ? HEAT_VALUES.restHeal : REST_HEAL;
+}
+
+export function priceScale(run) {
+  return (1 + ACT_PRICE_STEP * run.act) * (heatHas(run.heat, 'prices') ? HEAT_VALUES.prices : 1);
+}
+
+export function scaledPrice(run, base) {
+  return Math.round(base * priceScale(run));
+}
+
 export function restoreSanity(run, amount) {
   const before = run.sanity;
   run.sanity = Math.min(100, run.sanity + amount);
@@ -270,6 +295,7 @@ export function duelOptions(run, enemyId) {
     hoard: characterHoard(run.character),
     vengeance: characterVengeance(run.character),
     cardPool: cardPool(run),
+    heat: run.heat,
   };
 }
 
@@ -281,6 +307,7 @@ export function finishDuel(run, duel, tier) {
   if (duel.winner !== 'player') return { won: false };
   if (tier === 'boss') run.bossKills++;
   let coins = duel.pot;
+  if (heatHas(run.heat, 'pot')) coins = Math.round(coins * HEAT_VALUES.pot);
   if (run.relics.includes('goldtooth')) coins = Math.round(coins * (1 + RELIC_VALUES.goldtooth));
   let jackpot = null;
   if (run.relics.includes('jackpot')) {
@@ -302,12 +329,12 @@ export function completeBoss(run) {
   run.mapPos = null;
   run.path = [];
   run.map = genActMap(run);
-  const healed = heal(run, run.maxHp);
+  const healed = heal(run, heatHas(run.heat, 'rest') ? Math.ceil(run.maxHp * HEAT_VALUES.actHeal) : run.maxHp);
   const calmed = restoreSanity(run, ACT_SANITY);
   return { victory: false, healed, calmed };
 }
 
-export function shopStock(run) {
+function shopGoods(run) {
   const cards = [];
   const ids = new Set();
   let guard = 0;
@@ -316,12 +343,33 @@ export function shopStock(run) {
     const id = randomCardId(run, rarity);
     if (!id || ids.has(id)) continue;
     ids.add(id);
-    cards.push({ card: makeCard(id), price: RARITY_PRICE[rarity] + randInt(11) - 5, sold: false });
+    cards.push({ card: makeCard(id), price: scaledPrice(run, RARITY_PRICE[rarity] + randInt(11) - 5), sold: false });
   }
   const relics = [];
   const pool = availableRelics(run);
-  for (const id of sample(pool, Math.min(2, pool.length))) relics.push({ id, price: RELICS[id].price, sold: false });
-  return { cards, relics, removePrice: 50 + 25 * run.removals, healPrice: 30, healUsed: false, removeUsed: false };
+  for (const id of sample(pool, Math.min(2, pool.length))) relics.push({ id, price: scaledPrice(run, RELICS[id].price), sold: false });
+  return { cards, relics };
+}
+
+export function shopStock(run) {
+  return {
+    ...shopGoods(run),
+    removePrice: scaledPrice(run, REMOVE_PRICE + REMOVE_STEP * run.removals),
+    healPrice: scaledPrice(run, HEAL_PRICE),
+    upgradePrice: scaledPrice(run, UPGRADE_PRICE),
+    rerollPrice: scaledPrice(run, REROLL_PRICE),
+    healUsed: false,
+    removeUsed: false,
+    upgradeUsed: false,
+  };
+}
+
+export function rerollShop(run, stock) {
+  if (run.coins < stock.rerollPrice) return false;
+  run.coins -= stock.rerollPrice;
+  Object.assign(stock, shopGoods(run));
+  stock.rerollPrice += scaledPrice(run, REROLL_STEP);
+  return true;
 }
 
 export function removeCard(run, uid) {

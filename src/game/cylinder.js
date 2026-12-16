@@ -23,6 +23,14 @@ export class Cylinder {
     this.pos = randInt(this.size);
   }
 
+  clone() {
+    const c = Object.create(Cylinder.prototype);
+    c.size = this.size;
+    c.pos = this.pos;
+    c.chambers = this.chambers.map((ch) => ({ ...ch, known: { ...ch.known } }));
+    return c;
+  }
+
   get current() {
     return this.chambers[this.pos];
   }

@@ -1,6 +1,8 @@
 import { UNLOCKS, LEGACY_UNLOCKS, lockedIds } from '../data/meta.js';
 import { CHARACTER_ORDER } from '../data/characters.js';
 import { masteryLevel } from '../data/mastery.js';
+import { HEAT_MAX } from '../data/heat.js';
+import { AI_LEVELS, DEFAULT_AI } from '../game/ai.js';
 
 const KEY = 'baraban.profile';
 const CODEX_GROUPS = ['cards', 'relics', 'enemies', 'events', 'bullets'];
@@ -11,17 +13,20 @@ function blank() {
     unlocked: [],
     mastery: {},
     masteryOff: false,
+    aiLevel: DEFAULT_AI,
+    heatMax: {},
+    heatPick: {},
     codex: Object.fromEntries(CODEX_GROUPS.map((g) => [g, []])),
   };
 }
 
 let profile = load();
 
-function cleanMastery(raw) {
+function cleanCounts(raw, cap = Infinity) {
   const out = {};
   for (const id of CHARACTER_ORDER) {
-    const xp = Number(raw?.[id]);
-    if (xp > 0) out[id] = Math.floor(xp);
+    const n = Number(raw?.[id]);
+    if (n > 0) out[id] = Math.min(cap, Math.floor(n));
   }
   return out;
 }
@@ -34,8 +39,11 @@ function load() {
     return {
       chips: raw.chips || 0,
       unlocked: [...new Set((raw.unlocked || []).map((id) => LEGACY_UNLOCKS[id] || id))],
-      mastery: cleanMastery(raw.mastery),
+      mastery: cleanCounts(raw.mastery),
       masteryOff: raw.masteryOff === true,
+      aiLevel: AI_LEVELS.includes(raw.aiLevel) ? raw.aiLevel : DEFAULT_AI,
+      heatMax: cleanCounts(raw.heatMax, HEAT_MAX),
+      heatPick: cleanCounts(raw.heatPick, HEAT_MAX),
       codex: Object.fromEntries(CODEX_GROUPS.map((g) => [g, raw.codex?.[g] || base.codex[g]])),
     };
   } catch {
@@ -108,6 +116,37 @@ export function setMasteryEnabled(on) {
 
 export function activeMasteryLevel(id) {
   return masteryEnabled() ? masteryLevel(masteryXp(id)) : 0;
+}
+
+export function aiLevel() {
+  return profile.aiLevel;
+}
+
+export function setAiLevel(level) {
+  if (!AI_LEVELS.includes(level)) return;
+  profile.aiLevel = level;
+  save();
+}
+
+export function heatMax(id) {
+  return profile.heatMax[id] || 0;
+}
+
+export function heatPick(id) {
+  return Math.min(profile.heatPick[id] || 0, heatMax(id));
+}
+
+export function setHeatPick(id, heat) {
+  profile.heatPick[id] = Math.max(0, Math.min(heat, heatMax(id)));
+  save();
+}
+
+export function recordHeatWin(id, heat) {
+  if (heat < heatMax(id) || heatMax(id) >= HEAT_MAX) return false;
+  profile.heatMax[id] = heat + 1;
+  profile.heatPick[id] = heat + 1;
+  save();
+  return true;
 }
 
 export function cosmeticLevel(id) {

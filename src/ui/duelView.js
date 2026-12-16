@@ -3,7 +3,7 @@ import { Duel, LOW_SANITY } from '../game/duel.js';
 import { duelOptions } from '../game/run.js';
 import { markSeen } from '../core/profile.js';
 import { pick } from '../core/rng.js';
-import { chooseAction } from '../game/ai.js';
+import { decide, enemyOpts } from '../game/ai.js';
 import { ENEMIES } from '../data/enemies.js';
 import { sfx, setTension, stopTension } from '../audio/sfx.js';
 import {
@@ -418,7 +418,7 @@ export class DuelView {
     const duel = this.duel;
     await wait(450);
     for (let i = 0; i < 12 && !duel.over && duel.turn === 'enemy'; i++) {
-      const act = chooseAction(duel, 'enemy', this.def.aggression, this.def.traits.includes('sloppy'));
+      const act = decide(duel, 'enemy', this.app.run.ai, enemyOpts(duel));
       if (act.type === 'pull') break;
       if (!duel.playCard('enemy', act.index)) break;
       await this.play(duel.drain());

@@ -1,5 +1,5 @@
 import { Duel } from '../src/game/duel.js';
-import { runAiTurn } from '../src/game/ai.js';
+import { runAiTurn, enemyOpts } from '../src/game/ai.js';
 import { EVENTS } from '../src/data/events.js';
 import * as R from '../src/game/run.js';
 
@@ -7,6 +7,10 @@ const N = Number(process.argv[2] || 2000);
 const CHARACTER = process.argv[3] || 'regular';
 const UNLOCKED = (process.env.UNLOCKED || '').split(',').filter(Boolean);
 const MASTERY = Number(process.env.MASTERY || 0);
+const ENEMY_AI = process.env.AI || 'normal';
+const PLAYER_AI = process.env.PLAYER_AI || 'novice';
+const HEAT = Number(process.env.HEAT || 0);
+const shopCoins = [[], [], []];
 const PRIORITY = ['aim', 'verdict', 'retribution', 'hipshot', 'eject', 'contemplation', 'empathy', 'peek', 'oil', 'rig', 'vest', 'bluff', 'count', 'handload', 'load', 'heavy', 'bandage', 'laundry', 'swap', 'heft', 'joker', 'coinflip', 'skip', 'bravado', 'bloodletting', 'stigmata', 'intimidate', 'staredown', 'plant', 'sweat', 'sip', 'redeal', 'spin', 'stake', 'pass', 'double', 'lastchance', 'reload', 'tally', 'smoke'];
 const rank = (id) => { const i = PRIORITY.indexOf(id); return i < 0 ? 99 : i; };
 
@@ -15,8 +19,8 @@ function fight(run, node) {
   d.start();
   let g = 0;
   while (!d.over && g++ < 500) {
-    if (d.turn === 'player') runAiTurn(d, 'player', 0.3, false);
-    else runAiTurn(d, 'enemy', d.def.aggression, d.def.traits.includes('sloppy'));
+    if (d.turn === 'player') runAiTurn(d, 'player', PLAYER_AI, { aggression: 0.3 });
+    else runAiTurn(d, 'enemy', run.ai, enemyOpts(d));
     d.drain();
   }
   const tier = node.type === 'duel' ? 'normal' : node.type;
@@ -55,7 +59,7 @@ function botRelic(ids) {
 }
 
 function simRun() {
-  const run = R.newRun({ character: CHARACTER, unlocked: UNLOCKED, mastery: MASTERY, locked: { cards: (process.env.LOCKC || '').split(',').filter(Boolean), relics: (process.env.LOCKR || '').split(',').filter(Boolean) } });
+  const run = R.newRun({ character: CHARACTER, unlocked: UNLOCKED, mastery: MASTERY, heat: HEAT, ai: ENEMY_AI, locked: { cards: (process.env.LOCKC || '').split(',').filter(Boolean), relics: (process.env.LOCKR || '').split(',').filter(Boolean) } });
   let duels = 0;
   while (true) {
     const node = chooseNode(run, R.genChoices(run));
@@ -71,10 +75,11 @@ function simRun() {
         continue;
       }
     } else if (node.type === 'rest') {
-      if (run.hp <= run.maxHp - 2 || run.sanity < 40) { R.heal(run, R.REST_HEAL); R.restoreSanity(run, R.REST_SANITY); }
+      if (run.hp <= run.maxHp - 2 || run.sanity < 40) { R.heal(run, R.restHeal(run)); R.restoreSanity(run, R.REST_SANITY); }
       else { const c = bestUpgrade(run); if (c) c.up = true; }
     } else if (node.type === 'shop') {
       const s = R.shopStock(run);
+      shopCoins[run.act].push(run.coins);
       for (const r of s.relics) if (run.coins >= r.price && !BOT_SKIP_RELICS.includes(r.id)) { run.coins -= r.price; R.addRelic(run, r.id); }
       if (run.hp < run.maxHp && run.coins >= s.healPrice) { run.coins -= s.healPrice; R.heal(run, 1); }
       for (const c of s.cards.sort((a, b) => rank(a.card.id) - rank(b.card.id))) {
@@ -108,7 +113,9 @@ for (let i = 0; i < N; i++) {
   if (r.win) { wins++; winSanity.push(r.sanity); }
   else { const k = `act${r.act + 1}-f${r.floor}`; deaths[k] = (deaths[k] || 0) + 1; }
 }
+console.log(`enemy ai ${ENEMY_AI}  player ai ${PLAYER_AI}  heat ${HEAT}`);
 console.log(`win ${(wins / N * 100).toFixed(1)}%  avg duels ${(duelsTotal / N).toFixed(1)}`);
+console.log('coins entering shop per act:', shopCoins.map((a) => (a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(0)).join(' / '));
 console.log('final sanity of winners:', (winSanity.reduce((a, b) => a + b, 0) / Math.max(1, winSanity.length)).toFixed(0), 'below 20:', winSanity.filter((x) => x < 20).length);
 console.log('visits/run:', Object.entries(visits).map(([k, v]) => `${k} ${(v / N).toFixed(2)}`).join(', '));
 console.log('sanity after boss per act:', sanityAtBoss.map((a) => (a.reduce((s, x) => s + x, 0) / Math.max(1, a.length)).toFixed(0)).join(' / '));
