@@ -78,6 +78,8 @@ const ICONS = {
   verdict: ['rr....rr', 'r..rr..r', '..rrrr..', '.rrkkrr.', '.rrkkrr.', '..rrrr..', 'r..rr..r', 'rr....rr'],
   contemplation: ['........', '.PPPPPP.', 'PwwwwwwP', 'wwBBBBww', 'wwBkkBww', 'PwwwwwwP', '.PPPPPP.', '........'],
   staredown: ['........', 'rr....rr', '.rr..rr.', '........', 'www..www', 'wkw..wkw', 'www..www', '........'],
+  retribution: ['...r....', '..rr...r', '.rror.rr', '.royorr.', 'rroyyorr', 'rroyyorr', '.rroorr.', '..rrrr..'],
+  stigmata: ['..pppp..', '.pppppp.', 'pppppppp', 'ppprrppp', 'pprrrrpp', 'ppprrppp', '.pp.r.p.', '....r...'],
   hourglass: ['gggggggg', '.wyyyyw.', '..wyyw..', '...yw...', '...wy...', '..w..w..', '.wyyyyw.', 'gggggggg'],
   piggy: ['...gg...', '..pppp..', '.pppppp.', 'pkppppp.', 'ppppppww', '.pppppp.', '.pp..pp.', '........'],
   pokerface: ['.wwwwww.', 'wwwwwwww', 'wkkwwkkw', 'wwwwwwww', 'wwwwwwww', 'wkkkkkkw', 'wwwwwwww', '.wwwwww.'],

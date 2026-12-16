@@ -325,6 +325,8 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .status.unsteady { border-color: #e03060; color: #ff7090; }
 .status.empathy { border-color: #e090b0; color: #f0b0c8; }
 .status.patient { border-color: #9ab8ff; color: #c0d4ff; }
+.status.charge { border-color: #ff3030; color: #ff6a5a; background: rgba(120, 10, 10, 0.35); }
+.status.stigmata { border-color: #c42a2a; color: #e0a0a0; }
 .undo-btn { margin-top: 6px; border-color: var(--gold); }
 
 .codex-tabs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }

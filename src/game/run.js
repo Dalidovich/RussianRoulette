@@ -1,6 +1,6 @@
 import { CARDS, RARITY_WEIGHT, RARITY_PRICE, makeCard, rewardPool } from '../data/cards.js';
 import {
-  CHARACTERS, starterCards, characterNerve, characterHoard,
+  CHARACTERS, starterCards, characterNerve, characterHoard, characterVengeance,
 } from '../data/characters.js';
 import { ENEMIES, enemiesFor } from '../data/enemies.js';
 import { RELICS, RELIC_VALUES } from '../data/relics.js';
@@ -268,6 +268,7 @@ export function duelOptions(run, enemyId) {
     blind: !!CHARACTERS[run.character].blind,
     nerve: characterNerve(run.character),
     hoard: characterHoard(run.character),
+    vengeance: characterVengeance(run.character),
     cardPool: cardPool(run),
   };
 }

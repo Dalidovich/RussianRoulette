@@ -12,6 +12,7 @@ export const MASTERY_TRACKS = {
   gunsmith: { upgrade1: 'oil', card: 'handload', upgrade2: 'load', relic: 'lighter' },
   fatalist: { upgrade1: 'heft', card: 'coinflip', upgrade2: 'peek', relic: 'dice' },
   stoic: { upgrade1: 'verdict', card: 'staredown', upgrade2: 'contemplation', relic: 'hourglass' },
+  martyr: { upgrade1: 'retribution', card: 'stigmata', upgrade2: 'aim', relic: 'rosary' },
 };
 
 const MASTERY_LOOKS = {
@@ -22,6 +23,7 @@ const MASTERY_LOOKS = {
   gunsmith: { sleeve: 0x5a5040, cuff: 0xd4a32c, skin: 0x5a3a20, face: 0xc99b7a, hat: 0x6a4a1a, eyes: 0xffe060 },
   fatalist: { sleeve: 0x101018, cuff: 0xe8e8f0, skin: 0xd8a888, link: 0xd4a32c, hat: 0x101018, eyes: 0x60ffe0 },
   stoic: { sleeve: 0xe0d8c0, cuff: 0xd4a32c, skin: 0xc8a080, link: 0xd4a32c, hat: 0xf0e8d0, eyes: 0xfff0a0 },
+  martyr: { sleeve: 0xe8e0d0, cuff: 0xc42a2a, skin: 0xd0b098, hat: 0xd4a32c, eyes: 0xffffff },
 };
 
 export function masteryLevel(xp) {

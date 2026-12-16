@@ -39,6 +39,8 @@ export const CARDS = {
   verdict: { cost: [4, 3], rarity: 'uncommon', owner: 'stoic' },
   contemplation: { cost: [3, 2], rarity: 'uncommon', owner: 'stoic' },
   staredown: { cost: [2, 1], rarity: 'common', owner: 'stoic' },
+  stigmata: { cost: [0, 0], rarity: 'common', owner: 'martyr' },
+  retribution: { cost: [2, 1], rarity: 'uncommon', owner: 'martyr' },
 };
 
 export const CARD_VALUES = {
@@ -55,6 +57,7 @@ export const CARD_VALUES = {
   bravado: [2, 3],
   coinflip: [2, 3],
   joker: [2, 3],
+  stigmata: [1, 2],
 };
 
 export const BLOODLETTING_NERVE = 2;

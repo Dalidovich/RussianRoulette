@@ -45,6 +45,10 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
   }
   const chaosPlay = first('heft', 'joker');
   if (chaosPlay) return chaosPlay;
+  if (!a.flags.aim) {
+    const r = first('stigmata');
+    if (r) return r;
+  }
 
   const knowledge = cyl.knowledge(side);
   const p = cyl.probFor(side);
@@ -64,7 +68,7 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
     if (a.flags.pulls === 0) return { type: 'pull' };
     if (aiming) return first('heavy') || { type: 'pull' };
     if (a.flags.empathy) return { type: 'pull' };
-    const r = first('aim', 'verdict', 'hipshot', 'rig', 'eject');
+    const r = first('retribution', 'aim', 'verdict', 'hipshot', 'rig', 'eject');
     if (r) return r;
     if (a.hp >= 3) {
       const em = first('empathy');
@@ -89,7 +93,7 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
   }
 
   if (a.flags.empathy) return { type: 'pull' };
-  const ownAim = find('aim') || find('hipshot') || find('verdict');
+  const ownAim = find('aim') || find('hipshot') || find('verdict') || find('retribution');
   if (!ownAim && !aiming && a.flags.pulls > 0 && a.hp >= 2) {
     const em = find('empathy');
     if (em && a.nerve - cardCost(em.c) >= (find('peek') ? 1 : 0)) {
@@ -107,7 +111,7 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
   if (find('count') && cyl.unknownIndices(side).length > 1) return play(find('count'));
 
   if (!aiming && a.flags.pulls > 0) {
-    const aim = find('aim') || find('hipshot') || find('verdict');
+    const aim = find('retribution') || find('aim') || find('hipshot') || find('verdict');
     const load = find('handload') || find('load');
     if (aim && load && a.nerve >= cardCost(aim.c) + cardCost(load.c)) return play(load);
     if (aim && p >= aggression) return play(aim);

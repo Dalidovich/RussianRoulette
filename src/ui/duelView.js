@@ -286,6 +286,8 @@ export class DuelView {
     if (a.poison) row.append(el('span', 'status poison', `${t('hud.poison')} ${a.poison}`));
     if (active && a.empathy) row.append(el('span', 'status empathy', t('hud.empathy')));
     if (a.idle) row.append(el('span', 'status patient', t('hud.patient', { n: a.idle })));
+    if (a.charge) row.append(el('span', 'status charge', t('hud.charge', { n: a.charge })));
+    if (a.stigmata) row.append(el('span', 'status stigmata', t('hud.stigmata')));
     return row;
   }
 
@@ -651,6 +653,18 @@ export class DuelView {
           this.log(t(`log.heal.${who}`, vars), who === 'player' ? 'good' : '');
           if (who === 'player') this.stage.setBaseRed(e.hp <= 1 ? 0.18 : 0);
           break;
+        case 'healFail':
+          sfx.misfire();
+          this.log(t('log.healFail'), 'bad');
+          await wait(300);
+          break;
+        case 'chargeBurn':
+          this.log(t('log.chargeBurn', { n: e.amount }), 'bad');
+          break;
+        case 'stigmata':
+          sfx.heartbeat();
+          this.log(t('log.stigmata'), 'info');
+          break;
         case 'pass':
           this.log(t('log.pass'));
           break;
@@ -763,6 +777,7 @@ export class DuelView {
     for (const pe of pre) {
       if (pe.type === 'reflect') this.log(t(`log.reflect.${pe.reason}`), pe.shooter === 'player' ? 'bad' : 'good');
       if (pe.type === 'reflect' && pe.reason === 'mirror') this.pulseRelic('mirror');
+      if (pe.type === 'vengeance') this.log(t('log.vengeance', { n: pe.amount }), 'good');
       if (pe.type === 'relicFired') {
         this.pulseRelic(pe.relic);
         this.log(t('log.relicFired', { relic: t(`relic.${pe.relic}`) }), 'info');
@@ -810,6 +825,7 @@ export class DuelView {
       if (kind === 'silver' && outcome.dmg > 0) this.log(t('log.shot.silver'), 'info');
       if (kind === 'cursed') this.log(t(`log.shot.cursed.${side}`, { enemy: this.enemyName }), side === 'player' ? 'bad' : 'good');
       if (kind === 'poison' && outcome.poisoned > 0) this.log(t(`log.shot.poison.${side}`, { enemy: this.enemyName, n: outcome.poisoned }), side === 'player' ? 'bad' : 'good');
+      else if (outcome.hollow) this.log(t('log.shot.hollow', { enemy: this.enemyName }), 'info');
       else if (outcome.dmg <= 0) this.log(t('log.shot.zero'), 'info');
       else if (outcome.target === 'player') this.log(t('log.shot.player', { dmg: outcome.dmg }), 'bad');
       else this.log(t('log.shot.enemy', { enemy: this.enemyName, dmg: outcome.dmg }), 'good');

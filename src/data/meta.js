@@ -16,6 +16,7 @@ export const UNLOCKS = [
   { id: 'char:desperado', cost: 25 },
   { id: 'char:gunsmith', cost: 30 },
   { id: 'char:stoic', cost: 26 },
+  { id: 'char:martyr', cost: 24 },
 ];
 
 export const LEGACY_UNLOCKS = { 'deck:sharp': 'char:sharp', 'deck:desperado': 'char:desperado' };

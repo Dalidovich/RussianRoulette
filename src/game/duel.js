@@ -3,7 +3,7 @@ import {
 } from '../data/cards.js';
 import { ENEMIES } from '../data/enemies.js';
 import { RELIC_VALUES, QUIET_RELICS } from '../data/relics.js';
-import { BASE_NERVE } from '../data/characters.js';
+import { BASE_NERVE, VENGEANCE_HEAL_CHANCE } from '../data/characters.js';
 import { chance, shuffle, pick, weightedPick, randInt } from '../core/rng.js';
 import { Cylinder } from './cylinder.js';
 
@@ -44,6 +44,7 @@ function makeActor(side, hp, maxHp, nerveMax, drawCount, deck) {
     bonus: 0,
     idle: 0,
     stash: 0,
+    charge: 0,
     flags: { aim: false, pulls: 1, heavy: 0, staked: 0, played: 0 },
   };
 }
@@ -51,9 +52,10 @@ function makeActor(side, hp, maxHp, nerveMax, drawCount, deck) {
 export class Duel {
   constructor({
     hp, maxHp, deck, relics, enemyId, sanity = 100, photo = false, chaos = false, blind = false, cardPool = [],
-    nerve = BASE_NERVE, hoard = 0,
+    nerve = BASE_NERVE, hoard = 0, vengeance = false,
   }) {
     this.relics = new Set(relics);
+    this.vengeance = vengeance;
     this.hoard = hoard + (this.has('piggy') ? RELIC_VALUES.piggy : 0);
     this.chaos = chaos;
     this.blind = blind;
@@ -114,7 +116,7 @@ export class Duel {
       hp: a.hp, maxHp: a.maxHp, nerve: a.nerve, nerveMax: a.nerveMax,
       vest: a.vest, bluff: a.bluff, aim: a.flags.aim, heavy: a.flags.heavy, pulls: a.flags.pulls, malus: a.malus,
       hand: a.hand.length, draw: a.drawPile.length, discard: a.discard.length, poison: a.poison, bonus: a.bonus,
-      empathy: !!a.flags.empathy, idle: a.idle,
+      empathy: !!a.flags.empathy, idle: a.idle, charge: a.charge, stigmata: !!a.flags.stigmata,
     });
     const hidden = this.countHidden();
     return {
@@ -242,7 +244,7 @@ export class Duel {
     this.turnNo++;
     const a = this.actor(side);
     a.flags = {
-      aim: false, pulls: 1, heavy: 0, staked: 0, stringUsed: false, smoked: false, empathy: false, played: 0,
+      aim: false, pulls: 1, heavy: 0, staked: 0, stringUsed: false, smoked: false, empathy: false, played: 0, stigmata: false,
     };
     a.vest = 0;
     a.bluff = false;
@@ -254,7 +256,7 @@ export class Duel {
     if (a.poison > 0) {
       const dmg = a.poison;
       a.poison = 0;
-      this.applyDamage(side, dmg);
+      this.applyDamage(side, dmg, false);
       this.emit('poisonTick', { side, dmg, hp: a.hp });
       if (this.over) return;
     }
@@ -376,6 +378,8 @@ export class Duel {
     if (card.id === 'heft' && !this.countHidden()) return false;
     if (card.id === 'verdict' && a.flags.aim) return false;
     if (card.id === 'contemplation' && !this.cyl.unknownIndices(side).length) return false;
+    if (card.id === 'stigmata' && a.flags.stigmata) return false;
+    if (card.id === 'retribution' && (a.flags.aim || a.charge <= 0)) return false;
     return true;
   }
 
@@ -557,8 +561,7 @@ export class Duel {
         break;
       }
       case 'bandage':
-        a.hp = Math.min(a.maxHp, a.hp + 1);
-        this.emit('heal', { side, amount: 1, hp: a.hp });
+        this.heal(side, 1);
         break;
       case 'pass':
         a.flags.pulls = 0;
@@ -700,6 +703,16 @@ export class Duel {
           this.emit('intimidate', { side });
         }
         break;
+      case 'stigmata':
+        a.flags.stigmata = true;
+        this.emit('stigmata', { side });
+        this.drawCards(a, val);
+        break;
+      case 'retribution':
+        a.flags.aim = true;
+        a.flags.heavy += 1;
+        this.emit('aim', { side });
+        break;
       default:
         break;
     }
@@ -772,16 +785,24 @@ export class Duel {
       return;
     }
 
+    const avenging = this.vengeance && shooter === 'player' && victimSide === 'enemy';
+    const charge = avenging ? s.charge : 0;
+    const hollow = avenging && charge <= 0;
     let dmg = kind === 'silver' ? 2 : 1;
+    if (avenging) dmg = hollow ? 0 : dmg - 1 + charge;
     const mirrored = victimSide === shooter && target === shooter && s.flags.empathy ? dmg : 0;
-    if (s.flags.aim) {
+    if (s.flags.aim && !hollow) {
       dmg += s.flags.heavy;
       if (shooter === 'player' && victimSide === 'enemy' && this.has('silver')) {
         dmg += 1;
         this.emit('relicFired', { relic: 'silver' });
       }
     }
-    if (victim.vest > 0) {
+    if (avenging && !hollow) {
+      s.charge = 0;
+      this.emit('vengeance', { side: shooter, amount: charge });
+    }
+    if (victim.vest > 0 && dmg > 0) {
       const blocked = Math.min(victim.vest, dmg);
       dmg -= blocked;
       victim.vest = 0;
@@ -811,7 +832,7 @@ export class Duel {
     }
     if (victimSide === 'player' && dmg > 0) this.loseSanity(SANITY_LOSS.hit);
     if (victimSide === 'enemy' && shooter === 'player' && dmg > 0) this.loseSanity(victim.hp <= 0 ? SANITY_LOSS.killEnemy : SANITY_LOSS.woundEnemy);
-    this.emit('shot', { shooter, target: victimSide, aimed: target, index, dmg, hp: victim.hp, kind, poisoned });
+    this.emit('shot', { shooter, target: victimSide, aimed: target, index, dmg, hp: victim.hp, kind, poisoned, hollow });
     if (echo) this.emit('empathy', { side: other(victimSide), ...echo });
 
     if (this.over) return;
@@ -848,9 +869,10 @@ export class Duel {
     return { dmg: amount, poisoned: 0, hp: o.hp };
   }
 
-  applyDamage(side, dmg) {
+  applyDamage(side, dmg, charges = true) {
     if (dmg <= 0) return;
     const a = this.actor(side);
+    const before = a.hp;
     if (side === 'player' && a.hp - dmg <= 0 && this.photoAvailable && !this.photoUsed) {
       this.photoUsed = true;
       a.hp = 1;
@@ -859,7 +881,24 @@ export class Duel {
       a.hp = Math.max(0, a.hp - dmg);
     }
     if (side === 'player' && this.has('scar')) a.bonus += 1;
+    const lost = before - a.hp;
+    if (side === 'player' && this.vengeance && charges && lost > 0) a.charge += lost + (a.flags.stigmata ? 1 : 0);
     if (a.hp <= 0) this.finish(other(side));
+  }
+
+  heal(side, amount) {
+    const a = this.actor(side);
+    if (side === 'player' && this.vengeance && !chance(VENGEANCE_HEAL_CHANCE)) {
+      this.emit('healFail', { side });
+      return;
+    }
+    a.hp = Math.min(a.maxHp, a.hp + amount);
+    this.emit('heal', { side, amount, hp: a.hp });
+    if (side === 'player' && this.vengeance && a.charge > 0) {
+      const burned = a.charge;
+      a.charge = 0;
+      this.emit('chargeBurn', { side, amount: burned });
+    }
   }
 
   afterShot() {

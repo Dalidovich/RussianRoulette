@@ -590,5 +590,18 @@
   "log.pokerface": "You don't even blink. {enemy} starts to sweat.",
   "log.pockets": "The cards stay in your pocket: {n}.",
   "log.pipe": "A pull on the pipe. +{amount} sanity.",
-  "log.contemplation": "You stare at the cylinder for a long time and see right through it."
+  "log.contemplation": "You stare at the cylinder for a long time and see right through it.",
+  "char.martyr": "Martyr",
+  "char.martyr.desc": "His bullets carry only the pain he has endured: a shot at the opponent deals as much damage as he has taken since his last hit, and with nothing stored it deals none. Any healing in a duel works only half the time and burns away the stored vengeance.",
+  "card.retribution": "Retribution",
+  "card.retribution.desc": "Only with stored vengeance. This turn you shoot at the opponent, +1 damage.",
+  "card.stigmata": "Stigmata",
+  "card.stigmata.desc": "Until your next turn, every wound gives +1 extra vengeance. Draw {v} card(s).",
+  "hud.charge": "Vengeance {n}",
+  "hud.stigmata": "Stigmata",
+  "log.vengeance": "Retribution: all {n} endured comes back!",
+  "log.shot.hollow": "BANG! But the Martyr has suffered nothing yet — {enemy} is unharmed.",
+  "log.healFail": "The bandage slips off. The wound won't close.",
+  "log.chargeBurn": "The wound heals, and the vengeance fades: −{n}.",
+  "log.stigmata": "Old wounds open. Every new one will be repaid with interest."
 }

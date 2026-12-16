@@ -3,7 +3,7 @@ import { runAiTurn } from '../src/game/ai.js';
 import { ENEMIES } from '../src/data/enemies.js';
 import { makeCard, rewardPool } from '../src/data/cards.js';
 import {
-  CHARACTERS, starterCards, characterNerve, characterHoard,
+  CHARACTERS, starterCards, characterNerve, characterHoard, characterVengeance,
 } from '../src/data/characters.js';
 
 const N = Number(process.argv[2] || 3000);
@@ -22,7 +22,7 @@ function simulate(enemyId) {
     const deck = [...starterCards(character), ...extra].map((id) => makeCard(id));
     const d = new Duel({
       hp: HP, maxHp: HP, deck, relics, enemyId, chaos: !!def.chaos, blind: !!def.blind, cardPool: rewardPool([], character),
-      nerve: characterNerve(character), hoard: characterHoard(character),
+      nerve: characterNerve(character), hoard: characterHoard(character), vengeance: characterVengeance(character),
     });
     d.start();
     let guard = 0;

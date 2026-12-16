@@ -45,9 +45,22 @@ export const CHARACTERS = {
     cards: ['peek', 'peek', 'peek', 'spin', 'skip', 'stake', 'verdict', 'contemplation'],
     look: { sleeve: 0x4a5058, cuff: 0x2a2622, skin: 0xc8a080, link: 0x8a6a40, hat: 0x2e3238, eyes: 0x9ab8ff },
   },
+  martyr: {
+    hp: 5,
+    coins: 25,
+    vengeance: true,
+    cards: ['peek', 'peek', 'peek', 'aim', 'aim', 'spin', 'skip', 'retribution'],
+    look: { sleeve: 0x2a2420, cuff: 0x8a2020, skin: 0xd0b098, hat: 0x1e1a18, eyes: 0xff3030 },
+  },
 };
 
-export const CHARACTER_ORDER = ['regular', 'medic', 'sharp', 'desperado', 'gunsmith', 'fatalist', 'stoic'];
+export const CHARACTER_ORDER = ['regular', 'medic', 'sharp', 'desperado', 'gunsmith', 'fatalist', 'stoic', 'martyr'];
+
+export const VENGEANCE_HEAL_CHANCE = 0.5;
+
+export function characterVengeance(id) {
+  return !!CHARACTERS[id].vengeance;
+}
 
 export const BASE_NERVE = 3;
 

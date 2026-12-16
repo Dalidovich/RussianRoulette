@@ -7,7 +7,7 @@ const N = Number(process.argv[2] || 2000);
 const CHARACTER = process.argv[3] || 'regular';
 const UNLOCKED = (process.env.UNLOCKED || '').split(',').filter(Boolean);
 const MASTERY = Number(process.env.MASTERY || 0);
-const PRIORITY = ['aim', 'verdict', 'hipshot', 'eject', 'contemplation', 'empathy', 'peek', 'oil', 'rig', 'vest', 'bluff', 'count', 'handload', 'load', 'heavy', 'bandage', 'laundry', 'swap', 'heft', 'joker', 'coinflip', 'skip', 'bravado', 'bloodletting', 'intimidate', 'staredown', 'plant', 'sweat', 'sip', 'redeal', 'spin', 'stake', 'pass', 'double', 'lastchance', 'reload', 'tally', 'smoke'];
+const PRIORITY = ['aim', 'verdict', 'retribution', 'hipshot', 'eject', 'contemplation', 'empathy', 'peek', 'oil', 'rig', 'vest', 'bluff', 'count', 'handload', 'load', 'heavy', 'bandage', 'laundry', 'swap', 'heft', 'joker', 'coinflip', 'skip', 'bravado', 'bloodletting', 'stigmata', 'intimidate', 'staredown', 'plant', 'sweat', 'sip', 'redeal', 'spin', 'stake', 'pass', 'double', 'lastchance', 'reload', 'tally', 'smoke'];
 const rank = (id) => { const i = PRIORITY.indexOf(id); return i < 0 ? 99 : i; };
 
 function fight(run, node) {
