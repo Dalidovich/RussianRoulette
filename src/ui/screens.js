@@ -6,11 +6,14 @@ import * as R from '../game/run.js';
 import {
   sfx, isEnabled, currentOutputId, listOutputDevices, setOutputDevice, supportsOutputSelection,
 } from '../audio/sfx.js';
-import { iconImg, iconUrl, enemyPortrait } from './icons.js';
+import { iconImg, iconUrl, enemyPortrait, characterPortrait } from './icons.js';
 import { glitchLevel } from './duelView.js';
 import * as P from '../core/profile.js';
 import { UNLOCKS, AMMO_KINDS } from '../data/meta.js';
-import { CARDS, STARTER_DECKS, cardCost } from '../data/cards.js';
+import { CARDS, cardCost } from '../data/cards.js';
+import {
+  CHARACTERS, CHARACTER_ORDER, starterCards, swapsFor,
+} from '../data/characters.js';
 import {
   el, html, clear, $, button, cardView, cardDesc, relicIcon, attachTooltip, hideTooltip,
 } from './dom.js';
@@ -211,6 +214,7 @@ export function showDuelResult(app, res, tier, onDone) {
   const gains = [t('result.coins', { n: res.coins })];
   if (res.healed) gains.push(t('result.healed', { n: res.healed }));
   p.append(el('div', 'center', gains.join(' · ')));
+  if (res.jackpot) p.append(el('div', `center jackpot ${res.jackpot}`, t(`result.jackpot.${res.jackpot}`)));
 
   const afterCards = () => {
     if (tier === 'elite') {
@@ -571,6 +575,9 @@ export function renderHud(app, override = {}) {
   hud.classList.remove('hidden');
   const hp = override.hp ?? run.hp;
   const maxHp = override.maxHp ?? run.maxHp;
+  const portrait = el('div', 'hud-group hud-char', characterPortrait(run.character, CHARACTERS[run.character].look, 24));
+  attachTooltip(portrait, () => `<b>${t(`char.${run.character}`)}</b>${t(`char.${run.character}.desc`)}`);
+  hud.append(portrait);
   const hpGroup = el('div', 'hud-group', el('span', 'hud-label', t('hud.hp')));
   const heartsRow = el('div', 'pips');
   for (let i = 0; i < maxHp; i++) heartsRow.append(iconImg(i < hp ? 'heart' : 'heartEmpty', 20));
@@ -599,33 +606,68 @@ export function renderHud(app, override = {}) {
   hud.append(deckBtn);
 }
 
-export function showDeckChoice(onPick) {
-  const decks = P.availableDecks();
-  if (decks.length === 1) {
-    onPick(decks[0]);
-    return;
+function characterStats(id) {
+  const def = CHARACTERS[id];
+  return t('char.stats', { hp: def.hp, coins: def.coins });
+}
+
+function starterPreview(id) {
+  const row = el('div', 'char-deck');
+  for (const cardId of starterCards(id, P.unlockedIds())) {
+    const icon = iconImg(cardId, 20);
+    attachTooltip(icon, () => `<b>${t(`card.${cardId}`)}</b>${cardDesc({ id: cardId, up: false })}`);
+    row.append(icon);
   }
+  return row;
+}
+
+export function showCharacterChoice(onPick) {
   const m = modal();
-  const p = el('div', 'panel event');
-  p.append(el('h2', 'screen-title', t('deck.choose')));
-  const opts = el('div', 'event-options');
-  for (const id of decks) {
-    const b = button('', () => {
-      closeModal();
-      onPick(id);
-    });
-    b.append(el('div', 'deck-name', t(`deck.${id}`)), el('div', 'deck-desc', t(`deck.${id}.desc`)));
-    opts.append(b);
+  const p = el('div', 'panel picker');
+  p.append(el('h2', 'screen-title', t('char.choose')));
+  const grid = el('div', 'char-grid');
+  for (const id of CHARACTER_ORDER) {
+    const available = P.isCharacterAvailable(id);
+    const tile = el('div', `char-tile ${available ? 'pickable' : 'locked'}`);
+    const portrait = characterPortrait(id, CHARACTERS[id].look, 56);
+    if (!available) portrait.classList.add('silhouette');
+    tile.append(portrait);
+    const txt = el('div', 'char-text');
+    txt.append(el('div', 'deck-name', t(`char.${id}`)));
+    if (available) {
+      txt.append(el('div', 'deck-desc', t(`char.${id}.desc`)), el('div', 'char-stats', characterStats(id)), starterPreview(id));
+      tile.addEventListener('click', () => {
+        hideTooltip();
+        closeModal();
+        onPick(id);
+      });
+      tile.addEventListener('mouseenter', () => sfx.hover());
+    } else {
+      txt.append(el('div', 'deck-desc', t('char.locked')));
+    }
+    tile.append(txt);
+    grid.append(tile);
   }
-  p.append(opts);
+  p.append(grid);
+  const c = el('div', 'center mt');
+  c.append(button(t('codex.close'), closeModal));
+  p.append(c);
   m.append(p);
+}
+
+function swapNote(id) {
+  return swapsFor(id).map((s) => t('market.swap', { char: t(`char.${s.character}`), out: t(`card.${s.out}`) })).join(' ');
 }
 
 function unlockInfo(id) {
   const [kind, key] = id.split(':');
-  if (kind === 'card') return { kind, name: t(`card.${key}`), desc: t(`card.${key}.desc`, { v: '' }), icon: key };
+  if (kind === 'card') {
+    const owner = CARDS[key].owner;
+    const ownerNote = owner ? t('market.personal', { char: t(`char.${owner}`) }) : '';
+    return { kind, name: t(`card.${key}`), desc: [t(`card.${key}.desc`, { v: '' }), ownerNote, swapNote(id)].filter(Boolean).join(' '), icon: key };
+  }
   if (kind === 'relic') return { kind, name: t(`relic.${key}`), desc: t(`relic.${key}.desc`), icon: RELICS[key].icon };
-  return { kind, name: t(`deck.${key}`), desc: t(`deck.${key}.desc`), icon: STARTER_DECKS[key].cards[0] };
+  return { kind, name: t(`char.${key}`), desc: t(`char.${key}.desc`), portrait: key };
 }
 
 export function showMarket(onClose) {
@@ -642,7 +684,7 @@ export function showMarket(onClose) {
       const info = unlockInfo(u.id);
       const owned = P.isUnlocked(u.id);
       const row = el('div', `market-item ${owned ? 'owned' : ''}`);
-      row.append(iconImg(info.icon, 36));
+      row.append(info.portrait ? characterPortrait(info.portrait, CHARACTERS[info.portrait].look, 36) : iconImg(info.icon, 36));
       const txt = el('div', 'market-text');
       txt.append(el('div', 'rname', info.name), el('div', 'market-kind', t(`market.kind.${info.kind}`)), el('div', 'rdesc', info.desc));
       row.append(txt);

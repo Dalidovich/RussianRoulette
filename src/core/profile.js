@@ -1,4 +1,5 @@
-import { UNLOCKS, lockedIds } from '../data/meta.js';
+import { UNLOCKS, LEGACY_UNLOCKS, lockedIds } from '../data/meta.js';
+import { CHARACTER_ORDER } from '../data/characters.js';
 
 const KEY = 'baraban.profile';
 const CODEX_GROUPS = ['cards', 'relics', 'enemies', 'events', 'bullets'];
@@ -20,7 +21,7 @@ function load() {
     const base = blank();
     return {
       chips: raw.chips || 0,
-      unlocked: raw.unlocked || [],
+      unlocked: [...new Set((raw.unlocked || []).map((id) => LEGACY_UNLOCKS[id] || id))],
       codex: Object.fromEntries(CODEX_GROUPS.map((g) => [g, raw.codex?.[g] || base.codex[g]])),
     };
   } catch {
@@ -58,8 +59,16 @@ export function lockedPools() {
   return { cards: lockedIds(profile.unlocked, 'card'), relics: lockedIds(profile.unlocked, 'relic') };
 }
 
-export function availableDecks() {
-  return ['standard', ...['sharp', 'desperado'].filter((d) => isUnlocked(`deck:${d}`))];
+export function unlockedIds() {
+  return profile.unlocked.slice();
+}
+
+export function isCharacterAvailable(id) {
+  return isUnlocked(`char:${id}`);
+}
+
+export function availableCharacters() {
+  return CHARACTER_ORDER.filter(isCharacterAvailable);
 }
 
 export function markSeen(group, id) {

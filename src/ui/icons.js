@@ -56,6 +56,25 @@ const ICONS = {
   b_blank: ['........', '........', '..wwww..', '..dddd..', '..dddd..', '..dddd..', '..dddd..', '..kkkk..'],
   b_poison: ['...LL...', '..LLLL..', '..LLLL..', '..GGGG..', '..GGGG..', '..GGGG..', '..GGGG..', '..kkkk..'],
   b_cursed: ['...PP...', '..PPPP..', '..PkkP..', '..PPPP..', '..nnnn..', '..nnnn..', '..nnnn..', '..kkkk..'],
+  redeal: ['wwww....', 'wkkw....', 'wkwwwww.', 'wkwkkkw.', 'wwwkrkw.', '..wkkkw.', '..wwwww.', '........'],
+  sip: ['...ss...', '...ss...', '..GGGG..', '.GGGGGG.', '.GwwwwG.', '.GGGGGG.', '.GGGGGG.', '..GGGG..'],
+  empathy: ['.rr.pp..', 'rrrrpppp', 'rrrrpppp', '.rrrppp.', '..rrpp..', '...rp...', '........', '........'],
+  laundry: ['..wwww..', '.w....w.', 'ssBBBBss', 'sBBwwBBs', 'sBBBBBBs', '.sBBBBs.', '.ssssss.', '........'],
+  bloodletting: ['...r....', '...r....', '..rrr...', '..rrr...', '.rrrrr..', '.rrwrr..', '..rrr...', '........'],
+  rig: ['g.......', 'gg...y..', 'gg..yyy.', 'bb...y..', 'bb...y..', 'kk.yyy..', '....y...', '........'],
+  plant: ['.wwwww..', '.wpppw..', '.wpwpw..', '.wpppw..', '.wwwww..', '...y....', '..yyy...', '...y....'],
+  bravado: ['...o....', '..oo....', '..oyo...', '.oyyo...', '.oyyyo..', 'oyyyyyo.', 'oyyryyo.', '.ooooo..'],
+  hipshot: ['........', 'sssssss.', 'sssssss.', '.bbs....', '.bb.....', '.bb.....', '........', '........'],
+  handload: ['...WW...', '..WWWW..', '..WWWW..', '..ssss..', '..ssss..', '..ssss..', '.bbbbbb.', '.bbbbbb.'],
+  oil: ['......s.', '.....s..', '.sssss..', 'sGGGGGs.', 'sGGGGGs.', 'sGGGGGs.', 'sssssss.', '........'],
+  heft: ['...gg...', 'gggggggg', 'g..gg..g', 'g..gg..g', 'gg.gg.gg', 'gg.gg.gg', '...gg...', '.gggggg.'],
+  coinflip: ['..gggg..', '.gyyyyg.', 'gyykkyyg', 'gykyykyg', 'gykyykyg', 'gyykkyyg', '.gyyyyg.', '..gggg..'],
+  joker: ['r..P..G.', 'rr.PP.GG', '.rrPPGG.', '..rPPG..', '.wwwwww.', '.wkwwkw.', '.wwrrww.', '..wwww..'],
+  twoface: ['..ggdd..', '.gyydkd.', 'gyyydkkd', 'gyyydkkd', 'gyyydkkd', 'gyyydkkd', '.gyydkd.', '..ggdd..'],
+  jackpot: ['gggggggg', 'gwwwwwwg', 'grrwrrwg', 'gwrwwrwg', 'gwrwwrwg', 'gwwwwwwg', 'gggggggg', '..g..g..'],
+  tarot: ['.wwwwww.', '.wPPPPw.', '.wPyyPw.', '.wyyyyw.', '.wPyyPw.', '.wPPPPw.', '.wwwwww.', '........'],
+  wheel: ['..rrrr..', '.rwkkwr.', 'rkwrrwkr', 'rkrggrkr', 'rkrggrkr', 'rkwrrwkr', '.rwkkwr.', '..rrrr..'],
+  stray: ['......y.', '.....y..', 'gg..y...', 'ggby....', 'ggbbb...', 'kk......', '........', '........'],
   chip: ['..rrrr..', '.rwrrwr.', 'rrrwwrrr', 'rwwrrwwr', 'rwwrrwwr', 'rrrwwrrr', '.rwrrwr.', '..rrrr..'],
   book: ['.nnnnnn.', 'nbbbbbbn', 'nbggggbn', 'nbgrrgbn', 'nbggggbn', 'nbbbbbbn', 'nbbbbbbn', '.nnnnnnw'],
   crown: ['........', 'g..g..g.', 'gg.gg.gg', 'gggggggg', 'gyggrggg', 'gggggggg', '........', '........'],
@@ -128,6 +147,11 @@ export function enemyPortrait(id, look, size = 32) {
   img.height = size;
   img.draggable = false;
   return img;
+}
+
+export function characterPortrait(id, look, size = 32) {
+  const face = { skin: look.face ?? look.skin, hat: 'cap', hatColor: look.hat, eyes: look.eyes, body: look.sleeve };
+  return enemyPortrait(`char_${id}`, face, size);
 }
 
 export function iconImg(name, size = 32, cls = 'px-icon') {

@@ -4,7 +4,9 @@ import { EVENTS } from '../src/data/events.js';
 import * as R from '../src/game/run.js';
 
 const N = Number(process.argv[2] || 2000);
-const PRIORITY = ['aim', 'eject', 'peek', 'vest', 'bluff', 'count', 'load', 'heavy', 'bandage', 'swap', 'skip', 'intimidate', 'sweat', 'spin', 'stake', 'pass', 'double', 'lastchance', 'reload', 'tally', 'smoke'];
+const CHARACTER = process.argv[3] || 'regular';
+const UNLOCKED = (process.env.UNLOCKED || '').split(',').filter(Boolean);
+const PRIORITY = ['aim', 'hipshot', 'eject', 'empathy', 'peek', 'oil', 'rig', 'vest', 'bluff', 'count', 'handload', 'load', 'heavy', 'bandage', 'laundry', 'swap', 'heft', 'joker', 'coinflip', 'skip', 'bravado', 'bloodletting', 'intimidate', 'plant', 'sweat', 'sip', 'redeal', 'spin', 'stake', 'pass', 'double', 'lastchance', 'reload', 'tally', 'smoke'];
 const rank = (id) => { const i = PRIORITY.indexOf(id); return i < 0 ? 99 : i; };
 
 function fight(run, node) {
@@ -52,7 +54,7 @@ function botRelic(ids) {
 }
 
 function simRun() {
-  const run = R.newRun({ locked: { cards: (process.env.LOCKC || '').split(',').filter(Boolean), relics: (process.env.LOCKR || '').split(',').filter(Boolean) } });
+  const run = R.newRun({ character: CHARACTER, unlocked: UNLOCKED, locked: { cards: (process.env.LOCKC || '').split(',').filter(Boolean), relics: (process.env.LOCKR || '').split(',').filter(Boolean) } });
   let duels = 0;
   while (true) {
     const node = chooseNode(run, R.genChoices(run));

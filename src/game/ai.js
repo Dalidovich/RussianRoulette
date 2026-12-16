@@ -27,6 +27,24 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
     const r = first('lastchance');
     if (r) return r;
   }
+  if (a.hp < a.maxHp && a.exhausted.some((c) => c.id === 'bandage')) {
+    const r = first('laundry');
+    if (r) return r;
+  }
+  if (a.hp < a.maxHp) {
+    const r = first('bravado');
+    if (r) return r;
+  }
+  if (a.hp > Math.ceil(a.maxHp / 2) && a.nerve < 2) {
+    const r = first('bloodletting');
+    if (r) return r;
+  }
+  if (side === 'player' && duel.sanity < 60) {
+    const r = first('sip');
+    if (r) return r;
+  }
+  const chaosPlay = first('heft', 'joker');
+  if (chaosPlay) return chaosPlay;
 
   const knowledge = cyl.knowledge(side);
   const p = cyl.probFor(side);
@@ -42,8 +60,13 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
   if (knowledge === 'live') {
     if (a.flags.pulls === 0) return { type: 'pull' };
     if (aiming) return first('heavy') || { type: 'pull' };
-    const r = first('aim', 'eject');
+    if (a.flags.empathy) return { type: 'pull' };
+    const r = first('aim', 'hipshot', 'rig', 'eject');
     if (r) return r;
+    if (a.hp >= 3) {
+      const em = first('empathy');
+      if (em) return em;
+    }
     if (escapable) {
       const e = first('swap', ...(nextSafer ? ['skip'] : []), 'spin', 'reload');
       if (e) return e;
@@ -59,21 +82,33 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
       const r = first('skip');
       if (r) return r;
     }
-    return first('stake') || spare('vest') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
+    return first('stake') || spare('plant') || spare('vest') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
   }
 
+  if (a.flags.empathy) return { type: 'pull' };
+  const ownAim = find('aim') || find('hipshot');
+  if (!ownAim && !aiming && a.flags.pulls > 0 && a.hp >= 2) {
+    const em = find('empathy');
+    if (em && a.nerve - cardCost(em.c) >= (find('peek') ? 1 : 0)) {
+      if (find('peek')) return play(find('peek'));
+      return play(em);
+    }
+  }
   const tally = find('tally');
   if (tally && duel.knownEmpties(side) + (tally.c.up ? 1 : 0) >= 1 && a.hand.length > 1) return play(tally);
   const smoke = find('smoke');
   if (smoke && a.hand.length <= 3) return play(smoke);
   if (find('peek')) return play(find('peek'));
+  if (find('oil')) return play(find('oil'));
   if (find('count') && cyl.unknownIndices(side).length > 1) return play(find('count'));
 
   if (!aiming && a.flags.pulls > 0) {
-    const aim = find('aim');
-    const load = find('load');
+    const aim = find('aim') || find('hipshot');
+    const load = find('handload') || find('load');
     if (aim && load && a.nerve >= cardCost(aim.c) + cardCost(load.c)) return play(load);
     if (aim && p >= aggression) return play(aim);
+    const flip = find('coinflip');
+    if (flip && p >= aggression) return play(flip);
     if (p >= 0.45) {
       const spin = find('spin');
       if (spin && escapable && cyl.averageProb() < p - 0.05) return play(spin);
@@ -93,7 +128,7 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
     const r = first('stake');
     if (r) return r;
   }
-  return spare('vest') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
+  return spare('vest') || spare('plant') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
 }
 
 export function runAiTurn(duel, side, aggression, sloppy, maxActions = 12) {

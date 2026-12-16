@@ -1,7 +1,9 @@
-import { CARDS, makeCard, cardCost, cardValue } from '../data/cards.js';
+import {
+  CARDS, RARITY_WEIGHT, makeCard, cardCost, cardValue, BLOODLETTING_NERVE,
+} from '../data/cards.js';
 import { ENEMIES } from '../data/enemies.js';
 import { RELIC_VALUES } from '../data/relics.js';
-import { chance, shuffle, pick, weightedPick } from '../core/rng.js';
+import { chance, shuffle, pick, weightedPick, randInt } from '../core/rng.js';
 import { Cylinder } from './cylinder.js';
 
 export const other = (side) => (side === 'player' ? 'enemy' : 'player');
@@ -10,6 +12,8 @@ const MAX_HAND = 8;
 const MAX_PULLS = 3;
 const SPECIAL_CHANCE = [0.12, 0.2, 0.28];
 const DEFAULT_AMMO = { silver: 1, blank: 2, poison: 1.5, cursed: 1.5 };
+const RARITY_ORDER = ['common', 'uncommon', 'rare'];
+const CHAOS_UPGRADE = 0.3;
 export const LOW_SANITY = 20;
 export const SANITY_LOSS = { hit: 10, riskyClick: 5, woundEnemy: 3, killEnemy: 6 };
 export const SANITY_WIN = 2;
@@ -40,8 +44,14 @@ function makeActor(side, hp, maxHp, nerveMax, drawCount, deck) {
 }
 
 export class Duel {
-  constructor({ hp, maxHp, deck, relics, enemyId, sanity = 100, photo = false }) {
+  constructor({
+    hp, maxHp, deck, relics, enemyId, sanity = 100, photo = false, chaos = false, blind = false, cardPool = [],
+  }) {
     this.relics = new Set(relics);
+    this.chaos = chaos;
+    this.blind = blind;
+    this.weighed = false;
+    this.cardPool = cardPool;
     this.enemyId = enemyId;
     this.def = ENEMIES[enemyId];
     this.sanity = sanity;
@@ -97,13 +107,15 @@ export class Duel {
       hp: a.hp, maxHp: a.maxHp, nerve: a.nerve, nerveMax: a.nerveMax,
       vest: a.vest, bluff: a.bluff, aim: a.flags.aim, heavy: a.flags.heavy, pulls: a.flags.pulls, malus: a.malus,
       hand: a.hand.length, draw: a.drawPile.length, discard: a.discard.length, poison: a.poison, bonus: a.bonus,
+      empathy: !!a.flags.empathy,
     });
+    const hidden = this.countHidden();
     return {
       cyl: {
         pos: cyl.pos,
         size: cyl.size,
-        live: cyl.liveCount(),
-        p: cyl.probFor('player'),
+        live: hidden ? null : cyl.liveCount(),
+        p: hidden ? null : cyl.probFor('player'),
         chambers: cyl.chambers.map((c, i) => cyl.knowledge('player', i)),
         kinds: cyl.chambers.map((c, i) => cyl.kindFor('player', i)),
       },
@@ -114,6 +126,29 @@ export class Duel {
       pot: this.pot,
       turn: this.turn,
     };
+  }
+
+  countHidden() {
+    return this.blind && !this.weighed;
+  }
+
+  randomCardOf(rarity) {
+    const pool = this.cardPool.filter((id) => !rarity || CARDS[id].rarity === rarity);
+    return pool.length ? pick(pool) : null;
+  }
+
+  addTempCard(a, id, up = false) {
+    if (!id || a.hand.length >= MAX_HAND) return null;
+    const card = makeCard(id, up);
+    card.temp = true;
+    a.hand.push(card);
+    this.emit('draw', { side: a.side, card });
+    return card;
+  }
+
+  discardCard(a, card) {
+    if (card.temp) a.exhausted.push(card);
+    else a.discard.push(card);
   }
 
   drain() {
@@ -145,9 +180,38 @@ export class Duel {
   }
 
   reload() {
-    const bullets = Math.min(this.bullets, this.cyl.size - 1);
+    let bullets = this.bullets;
+    const wheel = this.has('wheel') ? randInt(3) - 1 : 0;
+    bullets = Math.max(1, Math.min(bullets + wheel, this.cyl.size - 1));
     this.cyl.reset(bullets, () => this.rollKind());
-    this.emit('reload', { bullets, size: this.cyl.size, pos: this.cyl.pos });
+    this.weighed = false;
+    this.emit('reload', { bullets: this.countHidden() ? null : bullets, size: this.cyl.size, pos: this.cyl.pos });
+    if (wheel) this.emit('relicFired', { relic: 'wheel' });
+    if (this.countHidden()) this.emit('heftHint', { weight: this.weightOf(bullets) });
+  }
+
+  weightOf(bullets) {
+    const ratio = bullets / this.cyl.size;
+    if (ratio <= 1 / 3) return 'light';
+    if (ratio >= 1 / 2) return 'heavy';
+    return 'normal';
+  }
+
+  chaosRarity(base) {
+    const rolled = weightedPick(Object.entries(RARITY_WEIGHT).map(([value, weight]) => ({ value, weight })));
+    return RARITY_ORDER.indexOf(rolled) > RARITY_ORDER.indexOf(base) ? rolled : base;
+  }
+
+  chaosSwap(card) {
+    const def = CARDS[card.id];
+    if (card.temp || def.owner || def.rarity === 'curse') return card;
+    const id = this.randomCardOf(this.chaosRarity(def.rarity));
+    if (!id) return card;
+    const sub = makeCard(id, card.up || chance(CHAOS_UPGRADE));
+    sub.temp = true;
+    sub.chaos = true;
+    this.player.discard.push(card);
+    return sub;
   }
 
   drawCards(a, n) {
@@ -159,7 +223,8 @@ export class Duel {
         a.discard = [];
         this.emit('reshuffle', { side: a.side });
       }
-      const card = a.drawPile.pop();
+      let card = a.drawPile.pop();
+      if (this.chaos && a.side === 'player') card = this.chaosSwap(card);
       a.hand.push(card);
       this.emit('draw', { side: a.side, card });
     }
@@ -169,7 +234,7 @@ export class Duel {
     this.turn = side;
     this.turnNo++;
     const a = this.actor(side);
-    a.flags = { aim: false, pulls: 1, heavy: 0, staked: 0, stringUsed: false, smoked: false };
+    a.flags = { aim: false, pulls: 1, heavy: 0, staked: 0, stringUsed: false, smoked: false, empathy: false };
     a.vest = 0;
     a.bluff = false;
     a.hurt = false;
@@ -206,6 +271,13 @@ export class Duel {
           a.hand.push(temp);
           this.emit('relicFired', { relic: 'shell' });
         }
+        if (this.has('tarot') && this.addTempCard(a, this.randomCardOf('rare'))) this.emit('relicFired', { relic: 'tarot' });
+      }
+      if (this.has('twoface')) {
+        const delta = chance(0.5) ? 1 : -1;
+        a.nerve = Math.max(0, a.nerve + delta);
+        this.emit('relicFired', { relic: 'twoface' });
+        this.emit('coinToss', { side, delta });
       }
       if (this.has('rosary') && a.hp <= 2) {
         draw++;
@@ -247,13 +319,13 @@ export class Duel {
     if (insight && chance(insight)) this.cyl.reveal('enemy');
   }
 
-  insertBullet(side) {
+  insertBullet(side, kind = 'normal') {
     const empties = this.cyl.chambers.map((c, i) => (!c.fired && !c.live ? i : -1)).filter((i) => i >= 0);
     if (!empties.length) return false;
     const i = pick(empties);
     const c = this.cyl.chambers[i];
     c.live = true;
-    c.kind = 'normal';
+    c.kind = kind;
     c.known[side] = true;
     const forgot = this.cyl.forget(other(side), true) + (c.known[other(side)] ? 1 : 0);
     c.known[other(side)] = false;
@@ -275,7 +347,25 @@ export class Duel {
     if (card.id === 'bandage' && a.hp >= a.maxHp) return false;
     if ((card.id === 'spin' || card.id === 'skip' || card.id === 'swap') && !this.cyl.canMove()) return false;
     if (card.id === 'tally' && this.knownEmpties(side) === 0 && !card.up) return false;
+    if (card.id === 'empathy' && (a.flags.empathy || a.flags.aim)) return false;
+    if (card.id === 'laundry' && !this.recyclable(a).length) return false;
+    if (card.id === 'bloodletting' && a.hp <= 1) return false;
+    if (card.id === 'rig' && this.rigTarget(side) < 0) return false;
+    if (card.id === 'bravado' && a.hp >= a.maxHp) return false;
+    if (card.id === 'hipshot' && a.flags.aim) return false;
+    if (card.id === 'heft' && !this.countHidden()) return false;
     return true;
+  }
+
+  recyclable(a) {
+    return a.exhausted.filter((c) => !c.temp);
+  }
+
+  rigTarget(side) {
+    const cyl = this.cyl;
+    if (cyl.knowledge(side) !== 'live') return -1;
+    const empties = cyl.chambers.map((c, i) => (i !== cyl.pos && !c.fired && !c.live && c.known[side] ? i : -1)).filter((i) => i >= 0);
+    return empties.length ? empties[0] : -1;
   }
 
   knownEmpties(side) {
@@ -286,7 +376,7 @@ export class Duel {
     return structuredClone({
       chambers: this.cyl.chambers, pos: this.cyl.pos, player: this.player, enemy: this.enemy,
       pot: this.pot, bullets: this.bullets, phase2: this.phase2, sanity: this.sanity,
-      rabbitUsed: this.rabbitUsed, mirrorUsed: this.mirrorUsed, photoUsed: this.photoUsed,
+      rabbitUsed: this.rabbitUsed, mirrorUsed: this.mirrorUsed, photoUsed: this.photoUsed, weighed: this.weighed,
     });
   }
 
@@ -308,6 +398,7 @@ export class Duel {
     this.rabbitUsed = s.rabbitUsed;
     this.mirrorUsed = s.mirrorUsed;
     this.photoUsed = s.photoUsed;
+    this.weighed = s.weighed;
     this.watchUsed = true;
     this.undoSnap = null;
     this.emit('undo', { side: 'player' });
@@ -456,6 +547,104 @@ export class Duel {
         this.drawCards(a, val);
         a.flags.smoked = true;
         break;
+      case 'redeal': {
+        const n = a.hand.length;
+        for (const c of a.hand) this.discardCard(a, c);
+        a.hand = [];
+        this.emit('redeal', { side, n });
+        this.drawCards(a, n);
+        break;
+      }
+      case 'sip':
+        this.sanity = clampSanity(this.sanity + val);
+        this.emit('sip', { side, amount: val });
+        this.drawCards(a, 1);
+        break;
+      case 'empathy':
+        a.flags.empathy = true;
+        this.emit('empathyReady', { side });
+        if (card.up) this.drawCards(a, 1);
+        break;
+      case 'laundry': {
+        const picked = shuffle(this.recyclable(a)).slice(0, val);
+        for (const c of picked) {
+          a.exhausted.splice(a.exhausted.indexOf(c), 1);
+          if (a.hand.length < MAX_HAND) a.hand.push(c);
+          else a.discard.push(c);
+        }
+        this.emit('laundry', { side, cards: picked });
+        break;
+      }
+      case 'bloodletting':
+        this.applyDamage(side, 1);
+        a.nerve += BLOODLETTING_NERVE;
+        this.emit('bloodletting', { side, hp: a.hp, nerve: BLOODLETTING_NERVE });
+        this.drawCards(a, val);
+        break;
+      case 'rig': {
+        const j = this.rigTarget(side);
+        if (j < 0) {
+          this.emit('fizzle', { side });
+          break;
+        }
+        const ci = cyl.chambers[cyl.pos];
+        const cj = cyl.chambers[j];
+        [ci.live, cj.live] = [cj.live, ci.live];
+        [ci.kind, cj.kind] = [cj.kind, ci.kind];
+        ci.known[other(side)] = false;
+        cj.known[other(side)] = false;
+        this.emit('rig', { side, a: cyl.pos, b: j });
+        break;
+      }
+      case 'plant':
+        for (let k = 0; k < val; k++) o.drawPile.splice(randInt(o.drawPile.length + 1), 0, makeCard('shiver'));
+        this.emit('plant', { side, n: val });
+        break;
+      case 'bravado': {
+        const gain = Math.min(a.maxHp - a.hp, val);
+        a.nerve += gain;
+        this.emit('nerve', { side, amount: gain });
+        break;
+      }
+      case 'hipshot':
+        for (const c of a.hand) this.discardCard(a, c);
+        a.hand = [];
+        a.flags.aim = true;
+        if (card.up) a.flags.heavy += 1;
+        this.emit('aim', { side });
+        break;
+      case 'handload':
+        if (!this.insertBullet(side, 'silver')) this.emit('fizzle', { side });
+        break;
+      case 'oil': {
+        const next = cyl.peekIndex();
+        cyl.reveal(side);
+        this.peekEvent(side, cyl.pos);
+        if (next !== cyl.pos) {
+          cyl.reveal(side, next);
+          this.peekEvent(side, next);
+        }
+        break;
+      }
+      case 'heft':
+        this.weighed = true;
+        this.emit('heft', { side, live: cyl.liveCount() });
+        break;
+      case 'coinflip':
+        if (chance(0.5)) {
+          if (a.flags.aim) a.flags.heavy += 1;
+          a.flags.aim = true;
+          this.emit('coinflip', { side, heads: true });
+          this.emit('aim', { side });
+        } else {
+          a.nerve += val;
+          this.emit('coinflip', { side, heads: false });
+          this.emit('nerve', { side, amount: val });
+        }
+        break;
+      case 'joker':
+        for (let k = 0; k < val; k++) this.addTempCard(a, this.randomCardOf(null));
+        break;
       default:
         break;
     }
@@ -486,6 +675,11 @@ export class Duel {
       if (shooter === 'player' && target === 'player' && risk >= 0.4) this.loseSanity(SANITY_LOSS.riskyClick);
       this.emit('click', { shooter, target, index });
       cyl.advance(1);
+      if (shooter === 'player' && target === 'player' && this.has('stray') && chance(RELIC_VALUES.stray)) {
+        this.emit('relicFired', { relic: 'stray' });
+        this.applyDamage('enemy', 1);
+        this.emit('stray', { hp: this.enemy.hp });
+      }
       return;
     }
 
@@ -523,6 +717,7 @@ export class Duel {
     }
 
     let dmg = kind === 'silver' ? 2 : 1;
+    const mirrored = victimSide === shooter && target === shooter && s.flags.empathy ? dmg : 0;
     if (s.flags.aim) {
       dmg += s.flags.heavy;
       if (shooter === 'player' && victimSide === 'enemy' && this.has('silver')) {
@@ -549,7 +744,9 @@ export class Duel {
       dmg = 0;
     }
     if (dmg > 0 || poisoned > 0) victim.hurt = true;
-    this.applyDamage(victimSide, dmg);
+    const echo = mirrored ? this.applyEmpathy(victimSide, kind, mirrored) : null;
+    if (this.over && this.winner === victimSide) victim.hp = Math.max(1, victim.hp - dmg);
+    else this.applyDamage(victimSide, dmg);
     if (kind === 'cursed' && !this.over) {
       for (let k = 0; k < 2; k++) {
         const shiver = makeCard('shiver');
@@ -559,6 +756,7 @@ export class Duel {
     if (victimSide === 'player' && dmg > 0) this.loseSanity(SANITY_LOSS.hit);
     if (victimSide === 'enemy' && shooter === 'player' && dmg > 0) this.loseSanity(victim.hp <= 0 ? SANITY_LOSS.killEnemy : SANITY_LOSS.woundEnemy);
     this.emit('shot', { shooter, target: victimSide, aimed: target, index, dmg, hp: victim.hp, kind, poisoned });
+    if (echo) this.emit('empathy', { side: other(victimSide), ...echo });
 
     if (this.over) return;
 
@@ -569,6 +767,19 @@ export class Duel {
       this.insertBullet('enemy');
     }
     this.afterShot();
+  }
+
+  applyEmpathy(fromSide, kind, amount) {
+    const toSide = other(fromSide);
+    const o = this.actor(toSide);
+    o.hurt = true;
+    if (kind === 'poison') {
+      o.poison += amount;
+      return { dmg: 0, poisoned: amount, hp: o.hp };
+    }
+    this.applyDamage(toSide, amount);
+    if (toSide === 'enemy') this.loseSanity(o.hp <= 0 ? SANITY_LOSS.killEnemy : SANITY_LOSS.woundEnemy);
+    return { dmg: amount, poisoned: 0, hp: o.hp };
   }
 
   applyDamage(side, dmg) {

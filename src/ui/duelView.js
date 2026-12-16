@@ -126,7 +126,7 @@ export class DuelView {
         fake.chambers[i] = pick(['unknown', 'empty', 'live']);
         fake.kinds[i] = fake.chambers[i] === 'live' ? pick(Object.keys(KIND_COLORS)) : null;
       }
-      if (this.hasAbacus) fake.p = Math.random();
+      if (this.hasAbacus && fake.p !== null) fake.p = Math.random();
       this.renderRing(fake);
     }
     setTimeout(() => {
@@ -249,9 +249,14 @@ export class DuelView {
       n.x2.setAttribute('visibility', k === 'fired' ? 'visible' : 'hidden');
       n.title.textContent = (k === 'live' && kind ? t(`bullet.${kind}`) : t(`chamber.${k}`)) + (isCur ? ` · ${t('chamber.current')}` : '');
     });
-    this.centerText.textContent = String(cyl.live);
-    this.cylInfo.textContent = t('hud.bullets', { live: cyl.live, size: cyl.chambers.filter((k) => k !== 'fired').length });
-    if (this.hasAbacus) {
+    const hidden = cyl.live === null;
+    const size = cyl.chambers.filter((k) => k !== 'fired').length;
+    this.centerText.textContent = hidden ? '?' : String(cyl.live);
+    this.cylInfo.textContent = hidden ? t('hud.bullets.hidden', { size }) : t('hud.bullets', { live: cyl.live, size });
+    if (this.hasAbacus && hidden) {
+      this.cylChance.textContent = t('hud.chance.hidden');
+      this.cylChance.classList.remove('hot');
+    } else if (this.hasAbacus) {
       const p = Math.round(cyl.p * 100);
       this.cylChance.textContent = t('hud.chance', { p });
       this.cylChance.classList.toggle('hot', p >= 50);
@@ -279,6 +284,7 @@ export class DuelView {
     if (a.bluff) row.append(el('span', 'status bluff', t('hud.bluff')));
     if (a.malus) row.append(el('span', 'status shaken', t('hud.shaken')));
     if (a.poison) row.append(el('span', 'status poison', `${t('hud.poison')} ${a.poison}`));
+    if (active && a.empathy) row.append(el('span', 'status empathy', t('hud.empathy')));
     return row;
   }
 
@@ -377,7 +383,7 @@ export class DuelView {
     }
     const k = duel.cyl.knowledge('player');
     if (k === 'live') setTension(1);
-    else if (this.hasAbacus) setTension(duel.cyl.probFor('player'));
+    else if (this.hasAbacus && !duel.countHidden()) setTension(duel.cyl.probFor('player'));
     else setTension(0);
   }
 
@@ -454,8 +460,71 @@ export class DuelView {
           this.rotateRing(e.pos, 2);
           sfx.spin(1.0);
           this.stage.spinDrum();
-          this.log(t('log.reload', { bullets: e.bullets, size: e.size }), 'info');
+          if (e.bullets === null) this.log(t('log.reload.hidden', { size: e.size }), 'info');
+          else this.log(t('log.reload', { bullets: e.bullets, size: e.size }), 'info');
           await wait(1000);
+          break;
+        case 'heftHint':
+          this.log(t(`log.heftHint.${e.weight}`), 'info');
+          break;
+        case 'heft':
+          sfx.ratchet();
+          this.log(t('log.heft', { n: e.live }), 'info');
+          await wait(300);
+          break;
+        case 'coinToss':
+          sfx.coin();
+          this.log(t(e.delta > 0 ? 'log.coinToss.up' : 'log.coinToss.down'), e.delta > 0 ? 'good' : 'bad');
+          break;
+        case 'coinflip':
+          sfx.coin();
+          this.log(t(e.heads ? 'log.coinflip.heads' : 'log.coinflip.tails'), 'info');
+          await wait(300);
+          break;
+        case 'redeal':
+          sfx.draw();
+          this.log(t('log.redeal'));
+          break;
+        case 'sip':
+          this.log(t('log.sip', { amount: e.amount }), 'good');
+          break;
+        case 'empathyReady':
+          sfx.heartbeat();
+          this.log(t('log.empathyReady', vars), 'good');
+          break;
+        case 'laundry':
+          this.log(t(e.cards.length ? 'log.laundry' : 'log.fizzle', { cards: e.cards.map((c) => cardName(c)).join(', ') }), 'good');
+          break;
+        case 'bloodletting':
+          sfx.misfire();
+          this.stage.redPulse = 0.4;
+          this.stage.setBaseRed(e.hp <= 1 ? 0.18 : 0);
+          this.log(t('log.bloodletting', { nerve: e.nerve }), 'bad');
+          await wait(300);
+          break;
+        case 'rig':
+          sfx.ratchet();
+          this.log(t('log.rig'), 'good');
+          await wait(300);
+          break;
+        case 'plant':
+          this.log(t('log.plant', { ...vars, n: e.n }), 'good');
+          break;
+        case 'empathy':
+          this.log(e.poisoned ? t('log.empathy.poison', { ...vars, n: e.poisoned }) : t('log.empathy', { ...vars, dmg: e.dmg }), 'good');
+          if (e.dmg > 0) {
+            this.app.run.stats.shotsDealt++;
+            await this.stage.enemyHit(e.hp <= 0);
+          } else {
+            this.stage.enemyFlinch();
+          }
+          await wait(400);
+          break;
+        case 'stray':
+          sfx.shot();
+          this.log(t('log.stray', vars), 'good');
+          await this.stage.enemyHit(e.hp <= 0);
+          await wait(300);
           break;
         case 'turnStart':
           this.applySnap(e.snap);
@@ -650,7 +719,7 @@ export class DuelView {
     }
     const outcome = events[j];
     const playerAtRisk = e.target === 'player';
-    const p = e.snap.cyl.p;
+    const p = e.snap.cyl.p ?? 0.5;
     const tension = playerAtRisk ? (e.snap.cyl.chambers[e.snap.cyl.pos] === 'live' ? 1 : p) : 0;
     this.stage.setTension(tension);
     if (playerAtRisk && tension >= 0.3) setTension(tension);

@@ -1,4 +1,5 @@
-import { CARDS, STARTER_DECKS, RARITY_WEIGHT, RARITY_PRICE, makeCard, rewardPool } from '../data/cards.js';
+import { CARDS, RARITY_WEIGHT, RARITY_PRICE, makeCard, rewardPool } from '../data/cards.js';
+import { CHARACTERS, starterCards } from '../data/characters.js';
 import { ENEMIES, enemiesFor } from '../data/enemies.js';
 import { RELICS, RELIC_VALUES } from '../data/relics.js';
 import { EVENTS } from '../data/events.js';
@@ -11,15 +12,16 @@ export const REST_HEAL = 4;
 export const REST_SANITY = 15;
 export const ACT_SANITY = 25;
 
-export function newRun({ deck = 'standard', locked = { cards: [], relics: [] } } = {}) {
-  const starter = STARTER_DECKS[deck] || STARTER_DECKS.standard;
+export function newRun({ character = 'regular', unlocked = [], locked = { cards: [], relics: [] } } = {}) {
+  const id = CHARACTERS[character] ? character : 'regular';
+  const starter = CHARACTERS[id];
   const run = {
-    deckId: deck,
+    character: id,
     hp: starter.hp,
     maxHp: starter.hp,
     coins: starter.coins,
     sanity: 100,
-    deck: starter.cards.map((id) => makeCard(id)),
+    deck: starterCards(id, unlocked).map((cardId) => makeCard(cardId)),
     relics: [],
     locked,
     act: 0,
@@ -173,8 +175,12 @@ export function rollRarity(boost = 0) {
   ]);
 }
 
+export function cardPool(run) {
+  return rewardPool(run.locked.cards, run.character);
+}
+
 export function randomCardId(run, rarity) {
-  const pool = rewardPool(run.locked.cards).filter((id) => CARDS[id].rarity === rarity);
+  const pool = cardPool(run).filter((id) => CARDS[id].rarity === rarity);
   return pick(pool);
 }
 
@@ -254,6 +260,9 @@ export function duelOptions(run, enemyId) {
     enemyId,
     sanity: run.sanity,
     photo: photoAvailable(run),
+    chaos: !!CHARACTERS[run.character].chaos,
+    blind: !!CHARACTERS[run.character].blind,
+    cardPool: cardPool(run),
   };
 }
 
@@ -266,11 +275,16 @@ export function finishDuel(run, duel, tier) {
   if (tier === 'boss') run.bossKills++;
   let coins = duel.pot;
   if (run.relics.includes('goldtooth')) coins = Math.round(coins * (1 + RELIC_VALUES.goldtooth));
+  let jackpot = null;
+  if (run.relics.includes('jackpot')) {
+    jackpot = chance(RELIC_VALUES.jackpot) ? 'win' : 'lose';
+    coins = jackpot === 'win' ? coins * 2 : Math.floor(coins / 2);
+  }
   run.coins += coins;
   run.stats.coins += coins;
   let healed = 0;
   if (run.relics.includes('flask')) healed = heal(run, 1);
-  return { won: true, coins, healed, cards: rewardCards(run, tier) };
+  return { won: true, coins, healed, jackpot, cards: rewardCards(run, tier) };
 }
 
 export function completeBoss(run) {

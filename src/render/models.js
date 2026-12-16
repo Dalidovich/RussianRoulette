@@ -468,15 +468,33 @@ export function buildEnemy(look) {
   return root;
 }
 
-export function buildPlayerArm() {
+const DEFAULT_ARM_LOOK = { sleeve: 0x2a2a30, cuff: 0xd8d0c0, skin: 0xd8a888 };
+
+export function buildPlayerArm(look = DEFAULT_ARM_LOOK) {
   const arm = new THREE.Group();
-  const sleeve = box(0.11, 0.11, 1, mat(0x2a2a30));
+  const sleeve = box(0.11, 0.11, 1, mat(look.sleeve));
   sleeve.position.z = 0.5;
   arm.add(sleeve);
-  const cuff = box(0.115, 0.115, 0.05, mat(0xd8d0c0));
+  const cuff = box(0.115, 0.115, 0.05, mat(look.cuff));
   cuff.position.z = 0.93;
   arm.add(cuff);
-  const hand = box(0.09, 0.08, 0.1, mat(0xd8a888));
+  if (look.band) {
+    const band = box(0.118, 0.118, 0.08, mat(look.band));
+    band.position.z = 0.7;
+    arm.add(band);
+    const crossMat = mat(0xffffff);
+    const crossV = box(0.02, 0.006, 0.06, crossMat);
+    crossV.position.set(0, 0.06, 0.7);
+    const crossH = box(0.06, 0.006, 0.02, crossMat);
+    crossH.position.set(0, 0.06, 0.7);
+    arm.add(crossV, crossH);
+  }
+  if (look.link) {
+    const link = box(0.03, 0.03, 0.03, mat(look.link, { emissive: 0x201000 }));
+    link.position.set(0.06, 0, 0.93);
+    arm.add(link);
+  }
+  const hand = box(0.09, 0.08, 0.1, mat(look.skin));
   hand.position.z = 1.0;
   arm.add(hand);
   arm.visible = false;

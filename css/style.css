@@ -323,6 +323,7 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .status.poison { border-color: #7ad04a; color: #9ae06a; }
 .status.unsteady { border-color: #e03060; color: #ff7090; }
+.status.empathy { border-color: #e090b0; color: #f0b0c8; }
 .undo-btn { margin-top: 6px; border-color: var(--gold); }
 
 .codex-tabs { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; margin-bottom: 8px; }
@@ -352,6 +353,18 @@ button:disabled { opacity: 0.4; cursor: not-allowed; }
 .market-kind { font-size: 10px; color: var(--muted); text-transform: uppercase; }
 .deck-name { font-size: 16px; color: var(--gold); }
 .deck-desc { font-size: 12px; text-transform: none; letter-spacing: 0; margin-top: 4px; }
+.char-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.char-tile { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 3px solid var(--edge-dim); background: #0008; }
+.char-tile.pickable { cursor: pointer; }
+.char-tile.pickable:hover { border-color: var(--gold); background: #2a1a0c; }
+.char-tile.locked { opacity: 0.5; }
+.char-text { flex: 1; min-width: 0; }
+.char-stats { font-size: 11px; color: var(--muted); margin-top: 4px; }
+.char-deck { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 6px; }
+.jackpot { margin-top: 4px; }
+.jackpot.win { color: var(--gold); }
+.jackpot.lose { color: #d86a5a; }
+@media (max-width: 640px) { .char-grid { grid-template-columns: 1fr; } }
 
 @media (hover: none) {
   button:hover:not(:disabled) { background: var(--panel-2); color: var(--text); transform: none; box-shadow: 4px 4px 0 #000; }

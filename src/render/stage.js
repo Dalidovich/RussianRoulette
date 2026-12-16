@@ -282,6 +282,15 @@ export class Stage {
     this.redPulse = 0;
   }
 
+  setPlayerLook(look) {
+    const { position, visible } = this.playerArm;
+    this.scene.remove(this.playerArm);
+    this.playerArm = buildPlayerArm(look);
+    this.playerArm.position.copy(position);
+    this.playerArm.visible = visible;
+    this.scene.add(this.playerArm);
+  }
+
   setEnemy(look) {
     this.clearEnemy();
     this.enemy = buildEnemy(look);

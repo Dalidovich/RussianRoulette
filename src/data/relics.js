@@ -20,9 +20,16 @@ export const RELICS = {
   cat: { rarity: 'uncommon', price: 110, icon: 'cat' },
   scar: { rarity: 'common', price: 100, icon: 'scar' },
   string: { rarity: 'rare', price: 175, icon: 'string' },
+  twoface: { rarity: 'common', price: 90, icon: 'twoface' },
+  jackpot: { rarity: 'common', price: 85, icon: 'jackpot' },
+  tarot: { rarity: 'uncommon', price: 130, icon: 'tarot' },
+  wheel: { rarity: 'uncommon', price: 110, icon: 'wheel' },
+  stray: { rarity: 'rare', price: 170, icon: 'stray' },
 };
 
 export const RELIC_VALUES = {
+  stray: 0.25,
+  jackpot: 0.5,
   mirror: 0.25,
   rustypin: 1 / 6,
   ear: 0.34,

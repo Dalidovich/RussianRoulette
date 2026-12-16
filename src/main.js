@@ -7,6 +7,7 @@ import * as S from './ui/screens.js';
 import * as R from './game/run.js';
 import * as P from './core/profile.js';
 import { chipsForRun } from './data/meta.js';
+import { CHARACTERS } from './data/characters.js';
 import { unlockAudio, startAmbient, setEnabled, isEnabled, sfx } from './audio/sfx.js';
 
 const STATS_KEY = 'baraban.stats';
@@ -60,11 +61,12 @@ class App {
   }
 
   startRun() {
-    S.showDeckChoice((deck) => this.beginRun(deck));
+    S.showCharacterChoice((character) => this.beginRun(character));
   }
 
-  beginRun(deck) {
-    this.run = R.newRun({ deck, locked: P.lockedPools() });
+  beginRun(character) {
+    this.run = R.newRun({ character, unlocked: P.unlockedIds(), locked: P.lockedPools() });
+    this.stage.setPlayerLook(CHARACTERS[this.run.character].look);
     const stats = this.loadStats();
     stats.runs++;
     this.saveStats(stats);
