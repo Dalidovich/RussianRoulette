@@ -2,7 +2,8 @@ import {
   CARDS, RARITY_WEIGHT, makeCard, cardCost, cardValue, BLOODLETTING_NERVE,
 } from '../data/cards.js';
 import { ENEMIES } from '../data/enemies.js';
-import { RELIC_VALUES } from '../data/relics.js';
+import { RELIC_VALUES, QUIET_RELICS } from '../data/relics.js';
+import { BASE_NERVE } from '../data/characters.js';
 import { chance, shuffle, pick, weightedPick, randInt } from '../core/rng.js';
 import { Cylinder } from './cylinder.js';
 
@@ -18,6 +19,8 @@ export const LOW_SANITY = 20;
 export const SANITY_LOSS = { hit: 10, riskyClick: 5, woundEnemy: 3, killEnemy: 6 };
 export const SANITY_WIN = 2;
 export const SANITY_CALM = 1;
+const PATIENCE_CAP = 2;
+const STAREDOWN_CAP = 3;
 
 const clampSanity = (v) => Math.max(0, Math.min(100, v));
 
@@ -39,15 +42,19 @@ function makeActor(side, hp, maxHp, nerveMax, drawCount, deck) {
     hurt: false,
     poison: 0,
     bonus: 0,
-    flags: { aim: false, pulls: 1, heavy: 0, staked: 0 },
+    idle: 0,
+    stash: 0,
+    flags: { aim: false, pulls: 1, heavy: 0, staked: 0, played: 0 },
   };
 }
 
 export class Duel {
   constructor({
     hp, maxHp, deck, relics, enemyId, sanity = 100, photo = false, chaos = false, blind = false, cardPool = [],
+    nerve = BASE_NERVE, hoard = 0,
   }) {
     this.relics = new Set(relics);
+    this.hoard = hoard + (this.has('piggy') ? RELIC_VALUES.piggy : 0);
     this.chaos = chaos;
     this.blind = blind;
     this.weighed = false;
@@ -67,7 +74,7 @@ export class Duel {
     const playerDeck = deck.map((c) => ({ ...c }));
     this.player = makeActor(
       'player', hp, maxHp,
-      3 + (this.has('glove') ? 1 : 0),
+      nerve + (this.has('glove') ? 1 : 0),
       4 + (this.has('sleeve') ? 1 : 0),
       playerDeck,
     );
@@ -107,7 +114,7 @@ export class Duel {
       hp: a.hp, maxHp: a.maxHp, nerve: a.nerve, nerveMax: a.nerveMax,
       vest: a.vest, bluff: a.bluff, aim: a.flags.aim, heavy: a.flags.heavy, pulls: a.flags.pulls, malus: a.malus,
       hand: a.hand.length, draw: a.drawPile.length, discard: a.discard.length, poison: a.poison, bonus: a.bonus,
-      empathy: !!a.flags.empathy,
+      empathy: !!a.flags.empathy, idle: a.idle,
     });
     const hidden = this.countHidden();
     return {
@@ -234,7 +241,9 @@ export class Duel {
     this.turn = side;
     this.turnNo++;
     const a = this.actor(side);
-    a.flags = { aim: false, pulls: 1, heavy: 0, staked: 0, stringUsed: false, smoked: false, empathy: false };
+    a.flags = {
+      aim: false, pulls: 1, heavy: 0, staked: 0, stringUsed: false, smoked: false, empathy: false, played: 0,
+    };
     a.vest = 0;
     a.bluff = false;
     a.hurt = false;
@@ -256,6 +265,17 @@ export class Duel {
     if (unsteady) this.emit('unsteady', { side });
     a.malus = 0;
     a.bonus = 0;
+    if (a.idle) {
+      a.nerve += a.idle;
+      if (side === 'player') this.emit('relicFired', { relic: 'hourglass' });
+      this.emit('patience', { side, amount: a.idle });
+    }
+    if (a.stash) {
+      a.nerve += a.stash;
+      if (side === 'player' && this.has('piggy')) this.emit('relicFired', { relic: 'piggy' });
+      this.emit('hoard', { side, amount: a.stash });
+      a.stash = 0;
+    }
 
     let draw = a.drawCount;
     if (side === 'player') {
@@ -354,7 +374,22 @@ export class Duel {
     if (card.id === 'bravado' && a.hp >= a.maxHp) return false;
     if (card.id === 'hipshot' && a.flags.aim) return false;
     if (card.id === 'heft' && !this.countHidden()) return false;
+    if (card.id === 'verdict' && a.flags.aim) return false;
+    if (card.id === 'contemplation' && !this.cyl.unknownIndices(side).length) return false;
     return true;
+  }
+
+  quietPays(side) {
+    if (side === 'enemy') return this.hasTrait('patient');
+    return QUIET_RELICS.some((id) => this.has(id));
+  }
+
+  hoardCap(side) {
+    return side === 'player' ? this.hoard : 0;
+  }
+
+  resists(side) {
+    return side === 'player' && this.hasTrait('steady');
   }
 
   recyclable(a) {
@@ -411,6 +446,7 @@ export class Duel {
     const a = this.actor(side);
     const [card] = a.hand.splice(index, 1);
     a.nerve -= cardCost(card);
+    a.flags.played += 1;
     this.emit('cardPlayed', { side, card });
     this.applyCard(side, card);
     const actor = this.actor(side);
@@ -488,7 +524,7 @@ export class Duel {
         if (!this.insertBullet(side)) this.emit('fizzle', { side });
         break;
       case 'intimidate':
-        if (side === 'player' && this.hasTrait('steady')) {
+        if (this.resists(side)) {
           this.emit('resist', { side: other(side) });
         } else {
           o.malus = Math.min(o.malus + 1, 2);
@@ -645,6 +681,25 @@ export class Duel {
       case 'joker':
         for (let k = 0; k < val; k++) this.addTempCard(a, this.randomCardOf(null));
         break;
+      case 'verdict':
+        a.flags.aim = true;
+        a.flags.heavy += 1;
+        this.emit('aim', { side });
+        break;
+      case 'contemplation': {
+        const seen = cyl.unknownIndices(side);
+        for (const i of seen) cyl.reveal(side, i);
+        this.emit('contemplation', { side, lives: seen.filter((i) => cyl.chambers[i].live).length });
+        break;
+      }
+      case 'staredown':
+        if (this.resists(side)) {
+          this.emit('resist', { side: other(side) });
+        } else {
+          o.malus = Math.min(o.malus + 2, STAREDOWN_CAP);
+          this.emit('intimidate', { side });
+        }
+        break;
       default:
         break;
     }
@@ -675,6 +730,7 @@ export class Duel {
       if (shooter === 'player' && target === 'player' && risk >= 0.4) this.loseSanity(SANITY_LOSS.riskyClick);
       this.emit('click', { shooter, target, index });
       cyl.advance(1);
+      if (shooter === 'player' && target === 'player' && !s.flags.played && this.has('pokerface')) this.pokerface();
       if (shooter === 'player' && target === 'player' && this.has('stray') && chance(RELIC_VALUES.stray)) {
         this.emit('relicFired', { relic: 'stray' });
         this.applyDamage('enemy', 1);
@@ -769,6 +825,16 @@ export class Duel {
     this.afterShot();
   }
 
+  pokerface() {
+    this.emit('relicFired', { relic: 'pokerface' });
+    if (this.resists('player')) {
+      this.emit('resist', { side: 'enemy' });
+      return;
+    }
+    this.enemy.malus = Math.min(this.enemy.malus + 1, 2);
+    this.emit('pokerface', { side: 'player' });
+  }
+
   applyEmpathy(fromSide, kind, amount) {
     const toSide = other(fromSide);
     const o = this.actor(toSide);
@@ -811,15 +877,31 @@ export class Duel {
       this.pot += a.flags.staked;
       this.emit('potUp', { side, amount: a.flags.staked, pot: this.pot });
     }
-    for (const card of a.hand) {
-      if (card.temp) a.exhausted.push(card);
-      else a.discard.push(card);
+    const quiet = !a.flags.played;
+    if (!this.over) this.settleQuietTurn(side, quiet);
+    if (!this.over && quiet && side === 'player' && this.has('pockets') && a.hand.length) {
+      this.emit('relicFired', { relic: 'pockets' });
+      this.emit('pockets', { side, n: a.hand.length });
+    } else {
+      for (const card of a.hand) this.discardCard(a, card);
+      a.hand = [];
     }
-    a.hand = [];
     this.emit('turnEnd', { side });
     if (this.over) return;
     if (!this.over && this.cyl.liveCount() === 0) this.reload();
     this.startTurn(other(side));
+  }
+
+  settleQuietTurn(side, quiet) {
+    const a = this.actor(side);
+    const patient = side === 'player' ? this.has('hourglass') : this.hasTrait('patient');
+    a.idle = patient && quiet ? Math.min(a.idle + 1, PATIENCE_CAP) : 0;
+    a.stash = Math.min(a.nerve, this.hoardCap(side));
+    if (quiet && side === 'player' && this.has('pipe')) {
+      this.sanity = clampSanity(this.sanity + RELIC_VALUES.pipe);
+      this.emit('relicFired', { relic: 'pipe' });
+      this.emit('pipe', { side, amount: RELIC_VALUES.pipe });
+    }
   }
 
   finish(winner) {

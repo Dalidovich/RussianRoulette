@@ -285,6 +285,7 @@ export class DuelView {
     if (a.malus) row.append(el('span', 'status shaken', t('hud.shaken')));
     if (a.poison) row.append(el('span', 'status poison', `${t('hud.poison')} ${a.poison}`));
     if (active && a.empathy) row.append(el('span', 'status empathy', t('hud.empathy')));
+    if (a.idle) row.append(el('span', 'status patient', t('hud.patient', { n: a.idle })));
     return row;
   }
 
@@ -525,6 +526,27 @@ export class DuelView {
           this.log(t('log.stray', vars), 'good');
           await this.stage.enemyHit(e.hp <= 0);
           await wait(300);
+          break;
+        case 'patience':
+          this.log(t(`log.patience.${who}`, { ...vars, amount: e.amount }), who === 'player' ? 'good' : 'bad');
+          break;
+        case 'hoard':
+          this.log(t('log.hoard', { amount: e.amount }), 'good');
+          break;
+        case 'pokerface':
+          this.stage.enemyFlinch();
+          this.log(t('log.pokerface', vars), 'good');
+          break;
+        case 'pockets':
+          this.log(t('log.pockets', { n: e.n }), 'info');
+          break;
+        case 'pipe':
+          this.log(t('log.pipe', { amount: e.amount }), 'good');
+          break;
+        case 'contemplation':
+          sfx.ratchet();
+          this.log(t('log.contemplation', { n: e.lives }), 'info');
+          await wait(400);
           break;
         case 'turnStart':
           this.applySnap(e.snap);

@@ -25,9 +25,18 @@ export const RELICS = {
   tarot: { rarity: 'uncommon', price: 130, icon: 'tarot' },
   wheel: { rarity: 'uncommon', price: 110, icon: 'wheel' },
   stray: { rarity: 'rare', price: 170, icon: 'stray' },
+  hourglass: { rarity: 'uncommon', price: 125, icon: 'hourglass' },
+  piggy: { rarity: 'uncommon', price: 120, icon: 'piggy' },
+  pokerface: { rarity: 'common', price: 95, icon: 'pokerface' },
+  pockets: { rarity: 'uncommon', price: 115, icon: 'pockets' },
+  pipe: { rarity: 'common', price: 85, icon: 'pipe' },
 };
 
+export const QUIET_RELICS = ['hourglass', 'pokerface', 'pockets', 'pipe'];
+
 export const RELIC_VALUES = {
+  pipe: 5,
+  piggy: 2,
   stray: 0.25,
   jackpot: 0.5,
   mirror: 0.25,

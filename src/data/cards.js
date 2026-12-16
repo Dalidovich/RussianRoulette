@@ -36,6 +36,9 @@ export const CARDS = {
   heft: { cost: [1, 0], rarity: 'common', owner: 'fatalist' },
   coinflip: { cost: [0, 0], rarity: 'common', owner: 'fatalist' },
   joker: { cost: [1, 1], rarity: 'uncommon', owner: 'fatalist' },
+  verdict: { cost: [4, 3], rarity: 'uncommon', owner: 'stoic' },
+  contemplation: { cost: [3, 2], rarity: 'uncommon', owner: 'stoic' },
+  staredown: { cost: [2, 1], rarity: 'common', owner: 'stoic' },
 };
 
 export const CARD_VALUES = {

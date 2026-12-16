@@ -49,7 +49,10 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
   const knowledge = cyl.knowledge(side);
   const p = cyl.probFor(side);
   const aiming = a.flags.aim;
+  const thrifty = (!a.flags.played && duel.quietPays(side)) || duel.hoardCap(side) > 0;
+  const stare = () => (duel.resists(side) ? null : first('staredown'));
   const spare = (id) => {
+    if (thrifty) return null;
     const x = find(id);
     return x && a.nerve - cardCost(x.c) >= 0 ? play(x) : null;
   };
@@ -61,7 +64,7 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
     if (a.flags.pulls === 0) return { type: 'pull' };
     if (aiming) return first('heavy') || { type: 'pull' };
     if (a.flags.empathy) return { type: 'pull' };
-    const r = first('aim', 'hipshot', 'rig', 'eject');
+    const r = first('aim', 'verdict', 'hipshot', 'rig', 'eject');
     if (r) return r;
     if (a.hp >= 3) {
       const em = first('empathy');
@@ -82,11 +85,11 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
       const r = first('skip');
       if (r) return r;
     }
-    return first('stake') || spare('plant') || spare('vest') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
+    return first('stake') || stare() || spare('plant') || spare('vest') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
   }
 
   if (a.flags.empathy) return { type: 'pull' };
-  const ownAim = find('aim') || find('hipshot');
+  const ownAim = find('aim') || find('hipshot') || find('verdict');
   if (!ownAim && !aiming && a.flags.pulls > 0 && a.hp >= 2) {
     const em = find('empathy');
     if (em && a.nerve - cardCost(em.c) >= (find('peek') ? 1 : 0)) {
@@ -98,12 +101,13 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
   if (tally && duel.knownEmpties(side) + (tally.c.up ? 1 : 0) >= 1 && a.hand.length > 1) return play(tally);
   const smoke = find('smoke');
   if (smoke && a.hand.length <= 3) return play(smoke);
+  if (find('contemplation') && cyl.unknownIndices(side).length > 2) return play(find('contemplation'));
   if (find('peek')) return play(find('peek'));
   if (find('oil')) return play(find('oil'));
   if (find('count') && cyl.unknownIndices(side).length > 1) return play(find('count'));
 
   if (!aiming && a.flags.pulls > 0) {
-    const aim = find('aim') || find('hipshot');
+    const aim = find('aim') || find('hipshot') || find('verdict');
     const load = find('handload') || find('load');
     if (aim && load && a.nerve >= cardCost(aim.c) + cardCost(load.c)) return play(load);
     if (aim && p >= aggression) return play(aim);
@@ -128,7 +132,7 @@ export function chooseAction(duel, side, aggression = 0.34, sloppy = false) {
     const r = first('stake');
     if (r) return r;
   }
-  return spare('vest') || spare('plant') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
+  return stare() || spare('vest') || spare('plant') || spare('bluff') || spare('intimidate') || spare('sweat') || { type: 'pull' };
 }
 
 export function runAiTurn(duel, side, aggression, sloppy, maxActions = 12) {

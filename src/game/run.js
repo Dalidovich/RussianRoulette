@@ -1,5 +1,7 @@
 import { CARDS, RARITY_WEIGHT, RARITY_PRICE, makeCard, rewardPool } from '../data/cards.js';
-import { CHARACTERS, starterCards } from '../data/characters.js';
+import {
+  CHARACTERS, starterCards, characterNerve, characterHoard,
+} from '../data/characters.js';
 import { ENEMIES, enemiesFor } from '../data/enemies.js';
 import { RELICS, RELIC_VALUES } from '../data/relics.js';
 import { applyMastery } from '../data/mastery.js';
@@ -264,6 +266,8 @@ export function duelOptions(run, enemyId) {
     photo: photoAvailable(run),
     chaos: !!CHARACTERS[run.character].chaos,
     blind: !!CHARACTERS[run.character].blind,
+    nerve: characterNerve(run.character),
+    hoard: characterHoard(run.character),
     cardPool: cardPool(run),
   };
 }

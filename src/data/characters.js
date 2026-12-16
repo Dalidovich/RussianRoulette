@@ -37,9 +37,27 @@ export const CHARACTERS = {
     cards: ['peek', 'peek', 'spin', 'aim', 'skip', 'stake', 'heft', 'coinflip'],
     look: { sleeve: 0x7a1a1a, cuff: 0xd4a32c, skin: 0xd8a888, link: 0x14100e, hat: 0x7a1a1a, eyes: 0xff40ff },
   },
+  stoic: {
+    hp: 6,
+    coins: 30,
+    nerve: 3,
+    hoard: 3,
+    cards: ['peek', 'peek', 'peek', 'spin', 'skip', 'stake', 'verdict', 'contemplation'],
+    look: { sleeve: 0x4a5058, cuff: 0x2a2622, skin: 0xc8a080, link: 0x8a6a40, hat: 0x2e3238, eyes: 0x9ab8ff },
+  },
 };
 
-export const CHARACTER_ORDER = ['regular', 'medic', 'sharp', 'desperado', 'gunsmith', 'fatalist'];
+export const CHARACTER_ORDER = ['regular', 'medic', 'sharp', 'desperado', 'gunsmith', 'fatalist', 'stoic'];
+
+export const BASE_NERVE = 3;
+
+export function characterNerve(id) {
+  return CHARACTERS[id].nerve ?? BASE_NERVE;
+}
+
+export function characterHoard(id) {
+  return CHARACTERS[id].hoard ?? 0;
+}
 
 export const STARTER_SWAPS = [
   { unlock: 'card:double', character: 'gunsmith', out: 'spin', in: 'double' },

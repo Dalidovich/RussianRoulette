@@ -51,7 +51,7 @@ export const ENEMIES = {
   veteran: {
     act: 1, tier: 'elite', hp: 4, bullets: 2, nerve: 3, draw: 3, coins: 60,
     deck: ['aim', 'aim', 'eject', 'peek', 'peek', 'vest', 'heavy'],
-    traits: ['steady'], aggression: 0.3, ammo: { silver: 2, blank: 1 },
+    traits: ['steady', 'patient'], aggression: 0.3, ammo: { silver: 2, blank: 1 },
     look: { body: 0x4b4b3a, skin: 0xa88068, hat: 'officer', hatColor: 0x30302a, eyes: 0xff3030, scale: 1.15 },
   },
   bear: {
@@ -76,7 +76,7 @@ export const ENEMIES = {
   clockmaker: {
     act: 2, tier: 'normal', hp: 4, bullets: 2, nerve: 3, draw: 3, coins: 42,
     deck: ['skip', 'skip', 'skip', 'peek', 'peek', 'aim', 'count'],
-    traits: ['clockwork'], aggression: 0.34,
+    traits: ['clockwork', 'patient'], aggression: 0.34,
     look: { body: 0x5a4a30, skin: 0xd0b090, hat: 'bowler', hatColor: 0x403020, eyes: 0xc0ff60, scale: 0.95 },
   },
   widow: {
